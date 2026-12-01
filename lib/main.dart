@@ -9,6 +9,8 @@ import 'services/notification_service.dart';
 import 'state/auth_controller.dart';
 import 'state/calendar_controller.dart';
 import 'state/theme_controller.dart';
+import 'triggertool/trigger_calendar_screen.dart';
+import 'triggertool/trigger_series_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,8 +31,17 @@ Future<void> main() async {
   final auth = AuthController(prefs, firebaseActive: firebaseReady);
   await auth.restore();
   final calendar = CalendarController(prefs, notifications);
+  final triggerCalendar = TriggerCalendarController(prefs, notifications);
+  await triggerCalendar.bindIsolated(TriggerSeriesRepository());
 
-  runApp(MyStockApp(theme: theme, auth: auth, calendar: calendar));
+  runApp(
+    MyStockApp(
+      theme: theme,
+      auth: auth,
+      calendar: calendar,
+      triggerCalendar: triggerCalendar,
+    ),
+  );
   await notifications.init();
   await calendar.refreshAlerts();
 }

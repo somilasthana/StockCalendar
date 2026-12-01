@@ -28,11 +28,23 @@ double? quotedPrice(DailyBar bar) {
   return close;
 }
 
-/// Personal counts one share on each buy. Expert uses the stored share count.
-int _sharesBought(DayBuy buy, {required bool expert}) {
-  if (!expert) return 1;
+/// Personal and trigger count one share on each buy. Expert uses the stored
+/// share count.
+int _sharesBought(DayBuy buy, {required bool expert, bool trigger = false}) {
+  if (trigger || !expert) return 1;
   final shares = buy.series.numberOfShares;
   return shares < 1 ? 1 : shares;
+}
+
+/// Personal and Expert pay that day's close. A trigger buy pays its trigger
+/// price, including a price recovered from an older note.
+double? costOfBuy(
+  DayBuy buy,
+  List<DailyBar>? bars, {
+  required bool trigger,
+}) {
+  if (trigger) return buy.series.paidTriggerPrice;
+  return exactDayPrice(bars, buy.date);
 }
 
 /// Portfolio worth prefers the close. A session that has not closed yet uses
@@ -118,8 +130,8 @@ class WorthPoint {
   final DateTime date;
 
   /// Money invested through the end of [date]. Expert adds the dropdown amount
-  /// once per plotted day. Personal adds each buy's closing price, so a day
-  /// with no buy keeps the previous total.
+  /// once per plotted day. Personal adds each buy's closing price. A trigger
+  /// buy adds its trigger price. A day with no buy keeps the previous total.
   final double invested;
 
   /// Shares held at the end of [date], including a buy that day, times that day's close or open.
@@ -164,8 +176,9 @@ class PortfolioGain {
     required this.skippedBuyDays,
   });
 
-  /// Money paid on priced buy days. Each day contributes its close times the
-  /// shares bought. Personal counts one share. Expert uses the stored count.
+  /// Money paid on priced buy days. Personal contributes that day's close for
+  /// one share. Expert contributes the close times the stored share count. A
+  /// trigger buy contributes its trigger price for one share.
   final double invested;
 
   /// What those same buys are worth at the latest close.
@@ -269,13 +282,16 @@ List<SymbolInvestment> holdingValueBySymbol(
   Map<String, List<DailyBar>> prices,
   DateTime today, {
   bool expert = true,
+  bool trigger = false,
 }) {
   final shares = <String, int>{};
   final names = <String, String>{};
   final latestBuy = <String, DateTime>{};
   for (final buy in buys) {
     final symbol = buy.series.symbol;
-    shares[symbol] = (shares[symbol] ?? 0) + _sharesBought(buy, expert: expert);
+    shares[symbol] =
+        (shares[symbol] ?? 0) +
+        _sharesBought(buy, expert: expert, trigger: trigger);
     final date = dateOnly(buy.date);
     final previous = latestBuy[symbol];
     if (previous == null || !date.isBefore(previous)) {
@@ -341,6 +357,7 @@ EventDayReport eventDayTotals(
   List<DayBuy> buys,
   Map<String, List<DailyBar>> prices, {
   bool expert = false,
+  bool trigger = false,
 }) {
   final byDate = <DateTime, List<DayBuy>>{};
   for (final buy in buys) {
@@ -354,12 +371,12 @@ EventDayReport eventDayTotals(
     var priced = 0;
     for (final buy in byDate[date]!) {
       final bars = prices[buy.series.symbol];
-      final price = exactDayPrice(bars, date);
+      final price = costOfBuy(buy, bars, trigger: trigger);
       if (price == null) {
         skipped++;
         continue;
       }
-      final shares = _sharesBought(buy, expert: expert);
+      final shares = _sharesBought(buy, expert: expert, trigger: trigger);
       total += price * shares;
       priced++;
     }
@@ -454,13 +471,15 @@ List<LinePoint> pricePath({
 }
 
 /// One column per symbol. The average paid is the total spent divided by the
-/// shares bought. Personal counts one share per buy. Expert uses the stored
-/// share count. A buy with no close on that day is left out.
+/// shares bought. Personal counts one share per buy and pays the close.
+/// Expert uses the stored share count. A trigger buy pays its trigger price
+/// for one share. A buy with no purchase price is left out.
 RangeReport rangeReport(
   List<DayBuy> buys,
   Map<String, List<DailyBar>> prices,
   DateTime today, {
   bool expert = false,
+  bool trigger = false,
 }) {
   final bySymbol = <String, List<DayBuy>>{};
   for (final buy in buys) {
@@ -480,12 +499,12 @@ RangeReport rangeReport(
     var shares = 0;
     var missed = 0;
     for (final buy in symbolBuys) {
-      final price = exactDayPrice(bars, buy.date);
+      final price = costOfBuy(buy, bars, trigger: trigger);
       if (price == null) {
         missed++;
         continue;
       }
-      final count = _sharesBought(buy, expert: expert);
+      final count = _sharesBought(buy, expert: expert, trigger: trigger);
       invested += price * count;
       shares += count;
     }
@@ -520,6 +539,7 @@ PortfolioGain portfolioGain(
   Map<String, List<DailyBar>> prices,
   DateTime today, {
   bool expert = false,
+  bool trigger = false,
 }) {
   final bySymbol = <String, List<DayBuy>>{};
   for (final buy in buys) {
@@ -540,12 +560,12 @@ PortfolioGain portfolioGain(
     var symbolBuys = 0;
     var missed = 0;
     for (final buy in bySymbol[symbol]!) {
-      final price = exactDayPrice(bars, buy.date);
+      final price = costOfBuy(buy, bars, trigger: trigger);
       if (price == null) {
         missed++;
         continue;
       }
-      final shares = _sharesBought(buy, expert: expert);
+      final shares = _sharesBought(buy, expert: expert, trigger: trigger);
       symbolInvested += price * shares;
       symbolShares += shares;
       symbolBuys++;
@@ -660,15 +680,17 @@ List<WorthPoint> portfolioWorthSeries({
 
 /// Personal portfolio worth from the first buy through [today].
 ///
-/// Each buy counts as one share. Invested increases by that day's close, and
-/// a plotted day with no buy keeps the previous total. Worth is the shares
-/// held times that day's close, or the open when the session has not closed.
-/// Weekends stay off the chart. A day is left out when a stock already held
-/// has no price. A buy with no close on its own day is left out of both lines.
+/// Each buy counts as one share. Personal invested increases by that day's
+/// close. Trigger invested increases by the trigger price. A plotted day with
+/// no buy keeps the previous total. Worth is the shares held times that day's
+/// close, or the open when the session has not closed. Weekends stay off the
+/// chart. A day is left out when a stock already held has no price. A buy
+/// with no purchase price is left out of both lines.
 List<WorthPoint> personalWorthSeries({
   required List<DayBuy> buys,
   required Map<String, List<DailyBar>> prices,
   required DateTime today,
+  bool trigger = false,
 }) {
   if (buys.isEmpty) return const [];
   var begin = dateOnly(buys.first.date);
@@ -699,7 +721,11 @@ List<WorthPoint> personalWorthSeries({
   final points = <WorthPoint>[];
   for (var date = begin; !date.isAfter(end); date = addDays(date, 1)) {
     for (final buy in byDate[date] ?? const <DayBuy>[]) {
-      final cost = exactDayPrice(prices[buy.series.symbol], date);
+      final cost = costOfBuy(
+        buy,
+        prices[buy.series.symbol],
+        trigger: trigger,
+      );
       if (cost == null) continue;
       final symbol = buy.series.symbol;
       held[symbol] = (held[symbol] ?? 0) + 1;

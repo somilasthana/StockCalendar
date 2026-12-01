@@ -21,7 +21,10 @@ class BuySeries {
     int numberOfShares = 1,
     DateTime? untilDate,
     DateTime? cutBefore,
+    this.fromTrigger = false,
+    double? triggerPrice,
   }) : anchorDate = dateOnly(anchorDate),
+       triggerPrice = _positivePrice(triggerPrice),
        untilDate = untilDate == null ? null : dateOnly(untilDate),
        cutBefore = cutBefore == null ? null : dateOnly(cutBefore),
        createdAt = createdAt.toUtc(),
@@ -47,6 +50,21 @@ class BuySeries {
   final DateTime? cutBefore;
   final DateTime createdAt;
 
+  /// Added by the trigger tool. The fields stay locked. Remove stays available.
+  final bool fromTrigger;
+
+  /// Price paid for one share when this buy came from a trigger.
+  ///
+  /// Personal and expert buys leave this empty and use the closing price.
+  final double? triggerPrice;
+
+  /// Stored trigger price, or the price named in an older trigger note.
+  double? get paidTriggerPrice {
+    final stored = triggerPrice;
+    if (stored != null && stored > 0) return stored;
+    return triggerPriceInNotes(notes);
+  }
+
   static const _unset = Object();
 
   BuySeries copyWith({
@@ -63,6 +81,8 @@ class BuySeries {
     Object? untilDate = _unset,
     Object? cutBefore = _unset,
     DateTime? createdAt,
+    bool? fromTrigger,
+    double? triggerPrice,
   }) {
     return BuySeries(
       id: id ?? this.id,
@@ -78,6 +98,8 @@ class BuySeries {
       untilDate: identical(untilDate, _unset) ? this.untilDate : untilDate as DateTime?,
       cutBefore: identical(cutBefore, _unset) ? this.cutBefore : cutBefore as DateTime?,
       createdAt: createdAt ?? this.createdAt,
+      fromTrigger: fromTrigger ?? this.fromTrigger,
+      triggerPrice: triggerPrice ?? this.triggerPrice,
     );
   }
 
@@ -95,6 +117,8 @@ class BuySeries {
       if (numberOfShares != 1) 'numberOfShares': numberOfShares,
       if (untilDate != null) 'untilDate': formatIsoDate(untilDate!),
       if (cutBefore != null) 'cutBefore': formatIsoDate(cutBefore!),
+      if (fromTrigger) 'fromTrigger': true,
+      if (triggerPrice != null) 'triggerPrice': triggerPrice,
     };
   }
 
@@ -113,8 +137,28 @@ class BuySeries {
       untilDate: json['untilDate'] == null ? null : parseIsoDate(json['untilDate'] as String),
       cutBefore: json['cutBefore'] == null ? null : parseIsoDate(json['cutBefore'] as String),
       createdAt: DateTime.parse(json['createdAt'] as String),
+      fromTrigger: json['fromTrigger'] == true,
+      triggerPrice: _positivePrice(json['triggerPrice']),
     );
   }
+}
+
+/// A positive price, or null when the stored value is missing or not a price.
+double? _positivePrice(Object? value) {
+  if (value is! num || value <= 0) return null;
+  return value.toDouble();
+}
+
+/// Trigger price written into an older buy note, such as "trigger price Rs 400".
+double? triggerPriceInNotes(String notes) {
+  final match = RegExp(
+    r'trigger price Rs\s+([0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?)',
+    caseSensitive: false,
+  ).firstMatch(notes);
+  if (match == null) return null;
+  final value = double.tryParse(match.group(1)!.replaceAll(',', ''));
+  if (value == null || value <= 0) return null;
+  return value;
 }
 
 String normalizeSymbol(String value) => value.trim().toUpperCase();

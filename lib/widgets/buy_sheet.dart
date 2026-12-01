@@ -37,7 +37,8 @@ Future<void> showBuySheet(
       child: BuySheet(
         day: dateOnly(day),
         existing: existing,
-        readOnly: calendar.manualBuysLocked,
+        readOnly: calendar.manualBuysLocked || existing?.fromTrigger == true,
+        allowDelete: existing?.fromTrigger == true,
       ),
     ),
   );
@@ -49,11 +50,15 @@ class BuySheet extends StatefulWidget {
     required this.day,
     this.existing,
     this.readOnly = false,
+    this.allowDelete = false,
   });
 
   final DateTime day;
   final BuySeries? existing;
   final bool readOnly;
+
+  /// A trigger buy stays locked and can still be removed.
+  final bool allowDelete;
 
   @override
   State<BuySheet> createState() => _BuySheetState();
@@ -259,7 +264,7 @@ class _BuySheetState extends State<BuySheet> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 child: Row(
                   children: [
-                    if (editing && !locked)
+                    if (editing && (!locked || widget.allowDelete))
                       TextButton(
                         onPressed: _saving ? null : _delete,
                         child: const Text('Remove'),

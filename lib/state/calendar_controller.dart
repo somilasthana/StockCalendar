@@ -23,6 +23,9 @@ class CalendarController extends ChangeNotifier {
   SeriesRepository? _repo;
   StreamSubscription<List<BuySeries>>? _sub;
   bool _isolated = false;
+  bool _hasBinding = false;
+  String? _boundUid;
+  bool _boundFirebase = false;
 
   /// Expert calendar buys come from a scrip. They are not typed in by hand.
   bool get manualBuysLocked => _isolated;
@@ -81,6 +84,15 @@ class CalendarController extends ChangeNotifier {
   }
 
   Future<void> bind({required String? uid, required bool firebase}) async {
+    if (_hasBinding &&
+        !_isolated &&
+        _boundUid == uid &&
+        _boundFirebase == firebase) {
+      return;
+    }
+    _hasBinding = true;
+    _boundUid = uid;
+    _boundFirebase = firebase;
     await _sub?.cancel();
     _sub = null;
     _repo = null;
@@ -99,12 +111,14 @@ class CalendarController extends ChangeNotifier {
     loading = true;
     error = null;
     notifyListeners();
+    final first = Completer<void>();
     _sub = _repo!.watch().listen(
       (items) async {
         series = items;
         loading = false;
         error = null;
         notifyListeners();
+        if (!first.isCompleted) first.complete();
         alertMessage = await _notifications.reschedule(items);
         notifyListeners();
       },
@@ -112,8 +126,10 @@ class CalendarController extends ChangeNotifier {
         loading = false;
         error = 'Could not load buys.';
         notifyListeners();
+        if (!first.isCompleted) first.complete();
       },
     );
+    await first.future.timeout(const Duration(seconds: 15), onTimeout: () {});
   }
 
   void dismissAlert() {
@@ -130,19 +146,23 @@ class CalendarController extends ChangeNotifier {
     error = null;
     series = [];
     notifyListeners();
+    final first = Completer<void>();
     _sub = repo.watch().listen(
       (items) {
         series = items;
         loading = false;
         error = null;
         notifyListeners();
+        if (!first.isCompleted) first.complete();
       },
       onError: (Object _) {
         loading = false;
         error = 'Could not load buys.';
         notifyListeners();
+        if (!first.isCompleted) first.complete();
       },
     );
+    await first.future.timeout(const Duration(seconds: 15), onTimeout: () {});
   }
 
   @override
@@ -201,6 +221,19 @@ class CalendarController extends ChangeNotifier {
     );
     try {
       await _repo?.saveNew(item);
+    } catch (_) {
+      return 'Could not save this buy.';
+    }
+    return null;
+  }
+
+  /// A buy signal. The same id is written only once.
+  Future<String?> addTriggerBuy(BuySeries item) async {
+    final repo = _repo;
+    if (repo == null) return 'Could not save this buy.';
+    if (series.any((saved) => saved.id == item.id)) return null;
+    try {
+      await repo.saveNew(item);
     } catch (_) {
       return 'Could not save this buy.';
     }

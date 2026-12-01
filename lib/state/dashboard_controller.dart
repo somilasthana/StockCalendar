@@ -13,12 +13,16 @@ class DashboardController extends ChangeNotifier {
     required YahooPriceService priceService,
     DateTime Function()? clock,
     this.expert = false,
+    this.trigger = false,
   }) : _prices = priceService,
        _clock = clock ?? DateTime.now;
 
   final YahooPriceService _prices;
   final DateTime Function() _clock;
   final bool expert;
+
+  /// One share bought at the trigger price, valued at the latest close.
+  final bool trigger;
 
   List<DayBuy> buys = [];
   Map<String, List<DailyBar>> prices = {};
@@ -40,8 +44,13 @@ class DashboardController extends ChangeNotifier {
   List<SymbolCount> get counts => occurrenceCounts(buys);
 
   /// Each row is one symbol at the latest close. Personal counts one share.
-  List<SymbolInvestment> get holdings =>
-      holdingValueBySymbol(buys, prices, today, expert: expert);
+  List<SymbolInvestment> get holdings => holdingValueBySymbol(
+    buys,
+    prices,
+    today,
+    expert: expert,
+    trigger: trigger,
+  );
 
   List<String> get symbols => symbolsOf(buys);
 
@@ -62,7 +71,12 @@ class DashboardController extends ChangeNotifier {
 
   List<WorthPoint> get worth {
     if (!expert) {
-      return personalWorthSeries(buys: buys, prices: prices, today: today);
+      return personalWorthSeries(
+        buys: buys,
+        prices: prices,
+        today: today,
+        trigger: trigger,
+      );
     }
     final plan = _worthPlan();
     if (plan == null) return const [];
@@ -98,11 +112,13 @@ class DashboardController extends ChangeNotifier {
     );
   }
 
-  EventDayReport get events => eventDayTotals(buys, prices, expert: expert);
+  EventDayReport get events =>
+      eventDayTotals(buys, prices, expert: expert, trigger: trigger);
 
   List<HistogramBar> get histogram => histogramBars(events.days, span);
 
-  RangeReport get ranges => rangeReport(buys, prices, today, expert: expert);
+  RangeReport get ranges =>
+      rangeReport(buys, prices, today, expert: expert, trigger: trigger);
 
   /// Headline gain. This is the last plotted day's portfolio worth minus the
   /// cumulative amount invested.

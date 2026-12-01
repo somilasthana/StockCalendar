@@ -15,11 +15,26 @@ import '../widgets/dashboard/range_column_chart.dart';
 import '../widgets/dashboard/worth_line_chart.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, this.expert = false});
+  const DashboardScreen({
+    super.key,
+    this.expert = false,
+    this.trigger = false,
+    this.priceService,
+    this.clock,
+  });
 
   /// Expert Scrip uses the stored share count. Personal Stock Calendar counts
-  /// one share per buy. Both price every chart from the closing price.
+  /// one share per buy and pays that day's close. The trigger dashboard also
+  /// counts one share, pays the trigger price, and values the holding at the
+  /// latest close.
   final bool expert;
+  final bool trigger;
+
+  /// Price source for tests. Production loads Yahoo.
+  final YahooPriceService? priceService;
+
+  /// Clock for the latest price. Tests pin this. Production uses now.
+  final DateTime Function()? clock;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -33,10 +48,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _prices = YahooPriceService();
+    _prices = widget.priceService ?? YahooPriceService();
     _dashboard = DashboardController(
       priceService: _prices,
       expert: widget.expert,
+      trigger: widget.trigger,
+      clock: widget.clock,
     )..addListener(_rebuild);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -66,12 +83,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final investedCaption = widget.trigger
+        ? 'Each bar adds the trigger price of every symbol you bought, once per symbol per day.'
+        : widget.expert
+        ? 'Each bar adds the closing price times the shares bought, once per symbol per day.'
+        : 'Each bar adds the closing price of every symbol you bought, once per symbol per day.';
+    final rangeCaption = widget.trigger
+        ? 'Each bar runs from the average trigger price paid to the latest close. Each buy counts as one share.'
+        : widget.expert
+        ? 'Each bar runs from the average price paid to the latest close. The average is the total spent divided by the shares bought.'
+        : 'Each bar runs from the average closing price paid to the latest close. Each buy counts as one share.';
+    final worthCaption = widget.trigger
+        ? 'Invested adds the trigger price of each buy and stays flat on other days. Worth is the shares held times that day\'s close.'
+        : widget.expert
+        ? 'Compare cumulative increase or decrease in portfolio worth'
+        : 'Invested adds the closing price of each buy and stays flat on other days. Worth is the shares held times that day\'s close.';
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: widget.expert ? 72 : null,
         title: widget.expert
             ? _ExpertTitle(name: _dashboard.scripName)
-            : const Text('Stock Calendar Insights'),
+            : Text(
+                widget.trigger
+                    ? 'Stock Trigger Insights'
+                    : 'Stock Calendar Insights',
+              ),
       ),
       body: !_dashboard.started
           ? const Center(child: CircularProgressIndicator())
@@ -118,9 +154,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         DashboardCard(
                           title: 'Amount Invested Distribution',
-                          caption: widget.expert
-                              ? 'Each bar adds the closing price times the shares bought, once per symbol per day.'
-                              : 'Each bar adds the closing price of every symbol you bought, once per symbol per day.',
+                          caption: investedCaption,
                           borderColor: priceOnBuyBorder,
                           child: _pricedChild(
                             _dashboard,
@@ -154,9 +188,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         DashboardCard(
                           title: 'Your Portfolio Gains/Losses',
-                          caption: widget.expert
-                              ? 'Each bar runs from the average price paid to the latest close. The average is the total spent divided by the shares bought.'
-                              : 'Each bar runs from the average closing price paid to the latest close. Each buy counts as one share.',
+                          caption: rangeCaption,
                           borderColor: againstAverageBorder,
                           child: _pricedChild(
                             _dashboard,
@@ -166,9 +198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         if (_dashboard.showsWorth)
                           DashboardCard(
                             title: 'Your Portfolio Worth',
-                            caption: widget.expert
-                                ? 'Compare cumulative increase or decrease in portfolio worth'
-                                : 'Invested adds the closing price of each buy and stays flat on other days. Worth is the shares held times that day\'s close.',
+                            caption: worthCaption,
                             borderColor: portfolioWorthBorder,
                             child: _worthBody(_dashboard),
                           ),
@@ -381,7 +411,9 @@ List<String> _notices(DashboardController dashboard) {
   }
   final skipped = dashboard.ranges.skippedBuyDays;
   if (skipped > 0) {
-    const reason = 'no closing price';
+    final reason = dashboard.trigger
+        ? 'no trigger price'
+        : 'no closing price';
     lines.add(
       skipped == 1
           ? '1 buy day had $reason, so it was left out.'

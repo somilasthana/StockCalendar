@@ -134,6 +134,23 @@ class YahooPriceService {
     return bars;
   }
 
+  /// The newest daily close, including an earlier day when today has no bar.
+  ///
+  /// Not cached. A trigger check needs the price at that clock, not this morning's file.
+  Future<double?> latestClose(String symbol) async {
+    final today = indiaDate(DateTime.now().toUtc());
+    final bars = await _download(
+      symbol.trim().toUpperCase(),
+      addDays(today, -10),
+      today,
+    );
+    for (var index = bars.length - 1; index >= 0; index--) {
+      final close = bars[index].close;
+      if (close != null && close > 0) return close;
+    }
+    return null;
+  }
+
   Future<List<DailyBar>> _download(
     String symbol,
     DateTime from,

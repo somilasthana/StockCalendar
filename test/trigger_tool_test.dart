@@ -119,7 +119,7 @@ void main() {
     final again = TriggerFileStore(directory: () async => dir);
     final saved = await again.read();
     expect(saved.single.symbol, 'PB FINTECH');
-    expect(saved.single.checkFrequency, everyTwoHours);
+    expect(saved.single.checkFrequency, marketCheckFrequency);
     expect(saved.single.triggerDate, DateTime(2026, 11, 26));
     expect(
       File('${dir.path}${Platform.pathSeparator}triggers.json').existsSync(),
@@ -166,30 +166,41 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Dark theme'), findsOneWidget);
+    final theme = tester
+        .element(find.text('Dark theme'))
+        .read<ThemeController>();
+    expect(theme.mode, ThemeMode.dark);
     expect(find.text('Add/See Triggers'), findsOneWidget);
     expect(find.text('Import Trigger'), findsOneWidget);
     expect(find.text('Export Trigger'), findsOneWidget);
     expect(find.text('Show Calendar'), findsOneWidget);
     expect(find.text('Reset Calendar'), findsOneWidget);
+    final drawerScroll = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Add to Personal Calendar'),
+      80,
+      scrollable: drawerScroll,
+    );
     expect(find.text('Add to Personal Calendar'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Dashboard'),
       80,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
+      scrollable: drawerScroll,
     );
     expect(find.text('Dashboard'), findsOneWidget);
-    expect(find.text('Dark theme'), findsOneWidget);
     expect(find.text('Stock Calendar AI'), findsWidgets);
     expect(find.text('owner@example.com'), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
 
-    final theme = tester
-        .element(find.text('Dark theme'))
-        .read<ThemeController>();
-    expect(theme.mode, ThemeMode.dark);
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stock Trigger Insights'), findsOneWidget);
+    expect(find.text('No buys through today.'), findsOneWidget);
+    expect(find.text('On the way.'), findsNothing);
   });
 
   testWidgets('add/see triggers starts empty', (tester) async {
@@ -373,7 +384,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(frequencyNote), findsNothing);
-    expect(find.text(everyTwoHours), findsOneWidget);
+    expect(find.text(marketCheckFrequency), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
@@ -382,7 +393,7 @@ void main() {
     expect(find.text('Number of Stocks: 1'), findsOneWidget);
     expect(find.text('PB FINTECH'), findsOneWidget);
     expect(find.textContaining('Trigger Date: 04/12/2026'), findsOneWidget);
-    expect(store.entries.single.checkFrequency, everyTwoHours);
+    expect(store.entries.single.checkFrequency, marketCheckFrequency);
     expect(store.entries.single.name, 'Policy Bazaar FinTech Ltd');
   });
 
@@ -433,6 +444,37 @@ void main() {
     expect(find.text('PB FINTECH'), findsNothing);
     expect(store.entries.single.id, 'pb');
     expect(store.entries.single.symbol, 'PB FINTECH PLUS');
+  });
+
+  testWidgets('editing a finished trigger starts checking again', (
+    tester,
+  ) async {
+    final store = _MemoryStore([
+      _entry(
+        'pb',
+        'PB FINTECH',
+        'Policy Bazaar FinTech Ltd',
+      ).copyWith(done: true),
+    ]);
+    final list = TriggerListController(store: store);
+    await list.load();
+    await _pumpList(tester, list);
+    await tester.pump();
+
+    expect(find.text('Done'), findsOneWidget);
+    await tester.tap(find.text('PB FINTECH'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Added to calendar'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(store.entries.single.done, isFalse);
+    expect(find.text('Done'), findsNothing);
   });
 }
 

@@ -61,6 +61,8 @@ SeriesChange editFromDate({
     numberOfShares: series.numberOfShares,
     untilDate: series.untilDate,
     createdAt: series.createdAt,
+    fromTrigger: series.fromTrigger,
+    triggerPrice: series.triggerPrice,
   );
   return SeriesChange(
     updated: series.copyWith(cutBefore: target),

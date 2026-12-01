@@ -783,4 +783,113 @@ void main() {
     expect(points.single.invested, 100);
     expect(points.single.worth, 100);
   });
+
+  test('a trigger buy pays the trigger price for one share', () {
+    final prices = {
+      'ITC': [
+        ohlc(DateTime(2026, 11, 20), 390, 380, 410, 405),
+        ohlc(DateTime(2026, 11, 23), 410, 400, 460, 450),
+      ],
+    };
+    final buys = [triggerBuy('ITC', DateTime(2026, 11, 20), 400, shares: 8)];
+    final today = DateTime(2026, 11, 23);
+
+    final days = eventDayTotals(buys, prices, trigger: true);
+    expect(days.days.single.total, 400);
+    expect(days.skippedSymbolDays, 0);
+
+    final range = rangeReport(buys, prices, today, trigger: true);
+    expect(range.points.single.averagePurchase, 400);
+    expect(range.points.single.current, 450);
+    expect(range.points.single.buyDaysPriced, 1);
+
+    final rows = holdingValueBySymbol(
+      buys,
+      prices,
+      today,
+      expert: true,
+      trigger: true,
+    );
+    expect(rows.single.amount, 450);
+
+    final points = personalWorthSeries(
+      buys: buys,
+      prices: prices,
+      today: today,
+      trigger: true,
+    );
+    expect(points.map((point) => point.invested), [400, 400]);
+    expect(points.first.worth, 405);
+    expect(points.last.worth, 450);
+    final gain = gainOnLastWorth(points.last);
+    expect(gain.amount, 50);
+    expect(gain.percent, closeTo(12.5, 0.001));
+
+    final saved = BuySeries.fromJson(buys.single.series.id, buys.single.series.toJson());
+    expect(saved.triggerPrice, 400);
+  });
+
+  test('a trigger buy keeps its price when that day has no close', () {
+    final buys = [triggerBuy('ITC', DateTime(2026, 11, 20), 400)];
+    final prices = {
+      'ITC': [
+        DailyBar(date: DateTime(2026, 11, 20), open: 390),
+        ohlc(DateTime(2026, 11, 23), 410, 400, 460, 450),
+      ],
+    };
+    final days = eventDayTotals(buys, prices, trigger: true);
+    expect(days.days.single.total, 400);
+    final points = personalWorthSeries(
+      buys: buys,
+      prices: prices,
+      today: DateTime(2026, 11, 23),
+      trigger: true,
+    );
+    expect(points.last.invested, 400);
+    expect(points.last.worth, 450);
+  });
+
+  test('an older trigger note supplies the buy price', () {
+    final noted = triggerBuy(
+      'ITC',
+      DateTime(2026, 11, 20),
+      400,
+      stored: false,
+    );
+    expect(noted.series.triggerPrice, isNull);
+    expect(noted.series.paidTriggerPrice, 400);
+    final days = eventDayTotals(const [], {}, trigger: true);
+    expect(days.days, isEmpty);
+    final priced = eventDayTotals([noted], const {}, trigger: true);
+    expect(priced.days.single.total, 400);
+  });
+}
+
+DayBuy triggerBuy(
+  String symbol,
+  DateTime date,
+  double triggerPrice, {
+  int shares = 1,
+  bool stored = true,
+}) {
+  final label = triggerPrice == triggerPrice.roundToDouble()
+      ? triggerPrice.toInt().toString()
+      : triggerPrice.toString();
+  return DayBuy(
+    date: date,
+    series: BuySeries(
+      id: '$symbol-${formatIsoDate(date)}',
+      stockName: symbol,
+      symbol: symbol,
+      notes: 'Stock buy signal beating trigger price Rs $label',
+      anchorDate: date,
+      frequency: RepeatFrequency.none,
+      interval: 1,
+      endType: RepeatEnd.forever,
+      numberOfShares: shares,
+      fromTrigger: true,
+      triggerPrice: stored ? triggerPrice : null,
+      createdAt: DateTime.utc(2026, 1, 1),
+    ),
+  );
 }

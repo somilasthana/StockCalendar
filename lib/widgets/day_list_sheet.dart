@@ -46,11 +46,12 @@ class DayListSheet extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                FloatingActionButton.small(
-                  heroTag: 'add-on-day',
-                  onPressed: () => showBuySheet(context, day: day),
-                  child: const Icon(Icons.add),
-                ),
+                if (!calendar.manualBuysLocked)
+                  FloatingActionButton.small(
+                    heroTag: 'add-on-day',
+                    onPressed: () => showBuySheet(context, day: day),
+                    child: const Icon(Icons.add),
+                  ),
               ],
             ),
           ),

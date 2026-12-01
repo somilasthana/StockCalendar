@@ -38,6 +38,7 @@ class NotificationService {
   static bool _ready = false;
   static bool notificationsGranted = true;
   static bool exactAlarmsGranted = true;
+  static final List<int> _scheduledIds = [];
 
   static Future<void> ensureReady() async {
     if (_ready) return;
@@ -65,6 +66,10 @@ class NotificationService {
         onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
       );
       _ready = true;
+      try {
+        await _plugin.cancelAll();
+        _scheduledIds.clear();
+      } catch (_) {}
     } catch (_) {
       _ready = false;
     }
@@ -75,7 +80,10 @@ class NotificationService {
   Future<String?> reschedule(List<BuySeries> series) async {
     if (!_ready) return null;
     await _requestPermissions();
-    await _plugin.cancelAll();
+    for (final id in _scheduledIds) {
+      await _plugin.cancel(id: id);
+    }
+    _scheduledIds.clear();
     final alerts = planAlerts(series: series, nowUtc: DateTime.now().toUtc());
     final groups = <String, List<PlannedAlert>>{};
     for (final alert in alerts) {
@@ -135,6 +143,34 @@ class NotificationService {
   Future<void> cancelAll() async {
     if (!_ready) return;
     await _plugin.cancelAll();
+    _scheduledIds.clear();
+  }
+
+  /// A trigger result. This is not cancelled when buy reminders are rebuilt.
+  Future<void> showNow({required String title, required String body}) async {
+    if (!_ready) return;
+    await _requestPermissions();
+    const channelId = 'trigger_signals';
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelId,
+        'Trigger signals',
+        channelDescription: 'Buy signals and price-check failures.',
+        importance: Importance.max,
+        priority: Priority.high,
+      ),
+      iOS: const DarwinNotificationDetails(),
+    );
+    try {
+      await _plugin.show(
+        id: stableNotificationId(
+          '$title|${DateTime.now().microsecondsSinceEpoch}',
+        ),
+        title: title,
+        body: body,
+        notificationDetails: details,
+      );
+    } catch (_) {}
   }
 
   Future<void> showTestAlert() async {
@@ -211,6 +247,7 @@ class NotificationService {
     required bool actions,
     bool summary = false,
   }) async {
+    _scheduledIds.add(id);
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
         _channelId,
