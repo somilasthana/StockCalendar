@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../screens/account_screen.dart';
 import '../state/calendar_controller.dart';
 import '../state/theme_controller.dart';
+import 'trigger_transfer.dart';
 
 void showTriggerLater(BuildContext context) {
   ScaffoldMessenger.of(context)
@@ -24,8 +25,8 @@ TriggerSideMenu triggerMenu(
     email: email,
     calendarViews: calendarViews,
     onSeeTriggers: onSeeTriggers,
-    onImport: () => showTriggerLater(context),
-    onExport: () => showTriggerLater(context),
+    onImport: () => importTriggers(context),
+    onExport: () => exportTriggers(context),
     onShowCalendar: onShowCalendar,
     onReset: onReset,
     onPersonal: () => showTriggerLater(context),

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +17,7 @@ import 'package:stock_calendar/triggertool/trigger_landing_screen.dart';
 import 'package:stock_calendar/triggertool/trigger_list_controller.dart';
 import 'package:stock_calendar/triggertool/trigger_list_screen.dart';
 import 'package:stock_calendar/triggertool/trigger_search.dart';
+import 'package:stock_calendar/triggertool/trigger_transfer.dart';
 
 import 'calendar_flow_test.dart';
 
@@ -132,6 +135,78 @@ void main() {
     expect(await again.read(), isEmpty);
   });
 
+  test('a trigger file round trips and a bad file is refused', () {
+    expect(writeTriggerFile(const []), isNull);
+    expect(describeTriggerExport(1), 'Exported 1 trigger.');
+    expect(describeTriggerExport(2), 'Exported 2 triggers.');
+    expect(describeTriggerImport(1), 'Imported 1 trigger.');
+    expect(describeTriggerImport(3), 'Imported 3 triggers.');
+    expect(
+      triggerExportFileName(DateTime(2026, 12, 1)),
+      'triggers-2026-12-01.json',
+    );
+
+    final entry = _entry(
+      'pb',
+      'PB FINTECH',
+      'Policy Bazaar FinTech Ltd',
+    ).copyWith(done: true);
+    final document = writeTriggerFile([entry])!;
+    expect(document.count, 1);
+    expect(document.json, startsWith('{\n    "triggers": ['));
+    final read = readTriggerFile(document.json);
+    expect(read.error, isNull);
+    final saved = read.entries.single;
+    expect(saved.id, 'pb');
+    expect(saved.symbol, 'PB FINTECH');
+    expect(saved.name, 'Policy Bazaar FinTech Ltd');
+    expect(saved.stopLoss, 675);
+    expect(saved.targetPrice, 1670);
+    expect(saved.triggerPrice, 1470);
+    expect(saved.triggerDate, DateTime(2026, 11, 26));
+    expect(saved.checkFrequency, marketCheckFrequency);
+    expect(saved.done, isTrue);
+
+    expect(readTriggerFile('{').error, 'This file could not be read.');
+    expect(readTriggerFile('[]').error, 'This file is not a list of triggers.');
+    expect(
+      readTriggerFile('{"triggers": []}').error,
+      'This file has no triggers.',
+    );
+    expect(
+      readTriggerFile('{"triggers": [{"symbol": " "}]}').error,
+      'Trigger 1 needs a stock symbol.',
+    );
+    expect(
+      readTriggerFile(
+        '{"triggers": [{"symbol": "AAA", "name": " ", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-26"}]}',
+      ).error,
+      'Trigger 1 needs a company name.',
+    );
+    expect(
+      readTriggerFile(
+        '{"triggers": [{"symbol": "AAA", "name": "One", "stopLoss": 0, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-26"}]}',
+      ).error,
+      'Trigger 1 needs a stop loss, target price, and trigger price greater than zero.',
+    );
+    expect(
+      readTriggerFile(
+        '{"triggers": [{"symbol": "AAA", "name": "One", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-31"}]}',
+      ).error,
+      'Trigger 1 needs a trigger date as year-month-day.',
+    );
+
+    final duplicate = readTriggerFile('''
+{"triggers": [
+  {"id": "same", "symbol": "AAA", "name": "One", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-26"},
+  {"id": "same", "symbol": "BBB", "name": "Two", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-27"}
+]}
+''');
+    expect(duplicate.error, isNull);
+    expect(_ids(duplicate.entries), ['same', 'trigger_2']);
+    expect(duplicate.entries.last.triggerDate, DateTime(2026, 11, 27));
+  });
+
   test('delete removes one row when the symbol is repeated', () {
     final list = TriggerListController(
       entries: [
@@ -203,7 +278,7 @@ void main() {
     expect(find.text('On the way.'), findsNothing);
   });
 
-  testWidgets('add/see triggers starts empty', (tester) async {
+  testDrive('add/see triggers starts empty', (tester) async {
     await _openLanding(tester);
     final scaffold = find.descendant(
       of: find.byType(TriggerLandingScreen),
@@ -249,10 +324,18 @@ void main() {
         .openDrawer();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    final imported = writeTriggerFile([
+      _entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd'),
+    ])!.json;
+    _mockTriggerDrive(tester, (call) async => imported);
     await tester.tap(find.text('Import Trigger'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('On the way.'), findsOneWidget);
+
+    expect(find.text('On the way.'), findsNothing);
+    expect(find.text('Imported 1 trigger.'), findsOneWidget);
+    expect(find.text('Number of Stocks: 1'), findsOneWidget);
+    expect(find.text('PB FINTECH'), findsOneWidget);
   });
 
   testWidgets('a trigger row opens details and deletes after yes', (
@@ -318,6 +401,186 @@ void main() {
     expect(find.text('HDFC BANK'), findsOneWidget);
     expect(find.text('XFINTECH'), findsOneWidget);
     expect(find.text('PB FINTECH'), findsNothing);
+  });
+
+  testDrive('import trigger replaces the saved list', (tester) async {
+    final raw = writeTriggerFile([
+      _entry('hdfc', 'HDFC BANK', 'HDFC Bank Ltd'),
+    ])!.json;
+    _mockTriggerDrive(tester, (call) async {
+      expect(call.method, 'openDrive');
+      return raw;
+    });
+    final list = TriggerListController(
+      entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
+    );
+    await _pumpList(tester, list);
+    await _openListDrawer(tester);
+    await tester.tap(find.text('Import Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Imported 1 trigger.'), findsOneWidget);
+    expect(list.entries.single.symbol, 'HDFC BANK');
+    expect(find.text('HDFC BANK'), findsOneWidget);
+    expect(find.text('PB FINTECH'), findsNothing);
+  });
+
+  testDrive('a bad trigger file keeps the list', (tester) async {
+    _mockTriggerDrive(tester, (call) async => '{');
+    final list = TriggerListController(
+      entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
+    );
+    await _pumpList(tester, list);
+    await _openListDrawer(tester);
+    await tester.tap(find.text('Import Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('This file could not be read.'), findsOneWidget);
+    expect(list.entries.single.symbol, 'PB FINTECH');
+  });
+
+  testDrive('import trigger asks for a google drive file', (tester) async {
+    _mockTriggerDrive(tester, (call) async {
+      throw PlatformException(code: 'not_drive');
+    });
+    final list = TriggerListController(
+      entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
+    );
+    await _pumpList(tester, list);
+    await _openListDrawer(tester);
+    await tester.tap(find.text('Import Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Choose a file in Google Drive.'), findsOneWidget);
+    expect(list.entries.single.symbol, 'PB FINTECH');
+  });
+
+  testDrive('a cancelled trigger import leaves the list', (tester) async {
+    _mockTriggerDrive(tester, (call) async => null);
+    final list = TriggerListController(
+      entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
+    );
+    await _pumpList(tester, list);
+    await _openListDrawer(tester);
+    await tester.tap(find.text('Import Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Imported 1 trigger.'), findsNothing);
+    expect(list.entries.single.symbol, 'PB FINTECH');
+  });
+
+  testDrive('export trigger stores the saved list on google drive', (
+    tester,
+  ) async {
+    String? name;
+    String? json;
+    _mockTriggerDrive(tester, (call) async {
+      final args = Map<String, dynamic>.from(call.arguments as Map);
+      name = args['fileName'] as String;
+      json = utf8.decode((args['bytes'] as Uint8List));
+      return 'content://com.google.android.apps.docs.storage/document/triggers.json';
+    });
+    final entry = _entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd');
+    final list = TriggerListController(store: _MemoryStore([entry]));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: list,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => exportTriggers(context),
+                child: const Text('Export'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Export'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Exported 1 trigger.'), findsOneWidget);
+    expect(name, triggerExportFileName(DateTime.now()));
+    expect(readTriggerFile(json!).entries.single.symbol, 'PB FINTECH');
+    expect(list.entries.single.symbol, 'PB FINTECH');
+  });
+
+  testDrive('export trigger from the menu writes the open list', (
+    tester,
+  ) async {
+    _mockTriggerDrive(tester, (call) async {
+      expect(call.method, 'saveJson');
+      return 'content://com.google.android.apps.docs.storage/document/triggers.json';
+    });
+    final list = TriggerListController(
+      entries: [
+        _entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd'),
+        _entry('hdfc', 'HDFC BANK', 'HDFC Bank Ltd'),
+      ],
+    );
+    await _pumpList(tester, list);
+    await _openListDrawer(tester);
+    final drawerScroll = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Export Trigger'),
+      80,
+      scrollable: drawerScroll,
+    );
+    await tester.tap(find.text('Export Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Exported 2 triggers.'), findsOneWidget);
+  });
+
+  testDrive('an empty trigger list is not exported', (tester) async {
+    var called = false;
+    _mockTriggerDrive(tester, (call) async {
+      called = true;
+      return null;
+    });
+    await _pumpList(tester, TriggerListController());
+    await _openListDrawer(tester);
+    final drawerScroll = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Export Trigger'),
+      80,
+      scrollable: drawerScroll,
+    );
+    await tester.tap(find.text('Export Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text(noTriggersToExport), findsOneWidget);
+    expect(called, isFalse);
+  });
+
+  testDrive('a cancelled trigger export stays quiet', (tester) async {
+    _mockTriggerDrive(tester, (call) async => null);
+    await _pumpList(
+      tester,
+      TriggerListController(
+        entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
+      ),
+    );
+    await _openListDrawer(tester);
+    await tester.tap(find.text('Export Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Exported 1 trigger.'), findsNothing);
+    expect(find.text('This file could not be saved.'), findsNothing);
   });
 
   testWidgets('add stores a trigger and returns to the list', (tester) async {
@@ -535,6 +798,7 @@ Future<void> _pumpList(
       providers: [
         ChangeNotifierProvider.value(value: theme),
         ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider<TriggerListController>.value(value: list),
       ],
       child: MaterialApp(
         theme: buildLightTheme(),
@@ -545,6 +809,44 @@ Future<void> _pumpList(
     ),
   );
   await tester.pump();
+}
+
+void testDrive(String description, WidgetTesterCallback body) {
+  testWidgets(
+    description,
+    body,
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+}
+
+void _mockTriggerDrive(
+  WidgetTester tester,
+  Future<Object?> Function(MethodCall call) handle,
+) {
+  const channel = MethodChannel('stockcalendar/trigger');
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    channel,
+    handle,
+  );
+  addTearDown(() {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      null,
+    );
+  });
+}
+
+Future<void> _openListDrawer(WidgetTester tester) async {
+  tester
+      .state<ScaffoldState>(
+        find.descendant(
+          of: find.byType(TriggerListScreen),
+          matching: find.byType(Scaffold),
+        ),
+      )
+      .openDrawer();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 class _MemoryStore implements TriggerStore {
