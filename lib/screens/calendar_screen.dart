@@ -14,13 +14,22 @@ import '../state/calendar_controller.dart';
 import '../widgets/buy_sheet.dart';
 import '../widgets/day_list_sheet.dart';
 import '../widgets/day_view.dart';
+import '../widgets/import_save_dialog.dart';
 import '../widgets/month_view.dart';
+import '../widgets/portfolio_bar.dart';
 import '../widgets/side_menu.dart';
 import '../widgets/week_view.dart';
 import '../widgets/year_view.dart';
 
-/// Opens the same JSON picker as Import. Returns true when buys were saved.
+/// Opens the same JSON picker as Import. Returns true when buys were saved
+/// into a portfolio. The calendar opens on that portfolio when this is not
+/// already the calendar screen.
 Future<bool> importPersonalBuys(BuildContext context) async {
+  final auth = context.read<AuthController>();
+  final calendar = context.read<CalendarController>();
+  await calendar.bind(uid: auth.uid, firebase: auth.firebaseActive);
+  if (!context.mounted) return false;
+
   final picked = await FilePicker.pickFile(
     dialogTitle: 'Import buys',
     type: FileType.custom,
@@ -38,23 +47,48 @@ Future<bool> importPersonalBuys(BuildContext context) async {
   }
   if (!context.mounted) return false;
 
-  final calendar = context.read<CalendarController>();
-  final result = parseImportBuys(text, existing: calendar.series);
-  if (result.fileError == null && result.accepted.isNotEmpty) {
-    final saveError = await calendar.saveImported(result.accepted);
-    if (!context.mounted) return false;
-    if (saveError != null) {
-      await _showNotice(context, 'Import', saveError);
-      return false;
-    }
+  final result = parseImportBuys(text, existing: const []);
+  if (result.fileError != null || result.accepted.isEmpty) {
+    await _showNotice(context, 'Import', describeImport(result));
+    return false;
   }
   if (!context.mounted) return false;
-  await _showNotice(context, 'Import', describeImport(result));
-  return result.fileError == null && result.accepted.isNotEmpty;
+  final ready = await settlePortfolioEdits(context, calendar);
+  if (!ready || !context.mounted) return false;
+
+  final name = await showImportSaveDialog(
+    context,
+    summary: describeImport(result),
+    names: calendar.portfolioNames,
+  );
+  if (name == null || !context.mounted) return false;
+  final saveError = await calendar.storeImportedPortfolio(
+    name: name,
+    buys: result.accepted,
+  );
+  if (!context.mounted) return false;
+  if (saveError != null) {
+    await _showNotice(context, 'Import and Save', saveError);
+    return false;
+  }
+  if (ModalRoute.of(context)?.settings.name != '/calendar') {
+    calendar.show(CalendarView.month);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/calendar'),
+        builder: (_) => const CalendarScreen(),
+      ),
+    );
+  }
+  return true;
 }
 
 Future<void> exportPersonalBuys(BuildContext context) async {
-  final document = exportBuys(context.read<CalendarController>().series);
+  final auth = context.read<AuthController>();
+  final calendar = context.read<CalendarController>();
+  await calendar.bind(uid: auth.uid, firebase: auth.firebaseActive);
+  if (!context.mounted) return;
+  final document = exportBuys(calendar.series);
   if (document == null) {
     await _showNotice(context, 'Export', noBuysToExport);
     return;
@@ -76,12 +110,19 @@ Future<void> exportPersonalBuys(BuildContext context) async {
 }
 
 Future<void> confirmResetPersonalCalendar(BuildContext context) async {
+  final auth = context.read<AuthController>();
+  final calendar = context.read<CalendarController>();
+  await calendar.bind(uid: auth.uid, firebase: auth.firebaseActive);
+  if (!context.mounted) return;
+  final personal = calendar.usesPortfolios;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Reset Calendar'),
-      content: const Text(
-        'This will remove all entries, including repeats. Are you sure?',
+      content: Text(
+        personal
+            ? 'This will remove all entries in ${calendar.selectedPortfolioName}, including repeats. The portfolio name stays.'
+            : 'This will remove all entries, including repeats. Are you sure?',
       ),
       actions: [
         TextButton(
@@ -130,6 +171,7 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen>
     with WidgetsBindingObserver {
   String? _boundUid;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -208,6 +250,19 @@ class _CalendarScreenState extends State<CalendarScreen>
     );
   }
 
+  Future<void> _leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      final calendar = context.read<CalendarController>();
+      final ready = await settlePortfolioEdits(context, calendar);
+      if (!ready || !mounted) return;
+      Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
+  }
+
   void _openDay(BuildContext context, DateTime day) {
     if (isWeekend(day)) return;
     final calendar = context.read<CalendarController>();
@@ -226,65 +281,73 @@ class _CalendarScreenState extends State<CalendarScreen>
     final auth = context.watch<AuthController>();
     final weekend = isWeekend(calendar.selected);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const DrawerButton(),
-        title: Text(calendar.title),
-        actions: [
-          IconButton(
-            tooltip: 'Home',
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.home_outlined),
-          ),
-          IconButton(
-            tooltip: 'Previous',
-            onPressed: () => calendar.shift(-1),
-            icon: const Icon(Icons.chevron_left),
-          ),
-          IconButton(
-            tooltip: 'Today',
-            onPressed: calendar.goToToday,
-            icon: const Icon(Icons.today_outlined),
-          ),
-          IconButton(
-            tooltip: 'Next',
-            onPressed: () => calendar.shift(1),
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
-      ),
-      drawer: SideMenu(
-        email: auth.email ?? '',
-        onImport: () => importPersonalBuys(context),
-        onExport: () => exportPersonalBuys(context),
-        onReset: () => confirmResetPersonalCalendar(context),
-      ),
-      floatingActionButton: weekend
-          ? null
-          : FloatingActionButton(
-              onPressed: () => showBuySheet(context, day: calendar.selected),
-              child: const Icon(Icons.add),
+    return PopScope(
+      canPop: !calendar.portfolioDirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _leaving) return;
+        _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const DrawerButton(),
+          title: Text(calendar.title),
+          actions: [
+            IconButton(
+              tooltip: 'Home',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.home_outlined),
             ),
-      body: Column(
-        children: [
-          if (calendar.alertMessage != null)
-            MaterialBanner(
-              content: Text(calendar.alertMessage!),
-              actions: [
-                TextButton(
-                  onPressed: calendar.dismissAlert,
-                  child: const Text('Hide'),
-                ),
-              ],
+            IconButton(
+              tooltip: 'Previous',
+              onPressed: () => calendar.shift(-1),
+              icon: const Icon(Icons.chevron_left),
             ),
-          if (calendar.loading) const LinearProgressIndicator(),
-          if (calendar.error != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(calendar.error!),
+            IconButton(
+              tooltip: 'Today',
+              onPressed: calendar.goToToday,
+              icon: const Icon(Icons.today_outlined),
             ),
-          Expanded(child: _calendarBody(context, calendar)),
-        ],
+            IconButton(
+              tooltip: 'Next',
+              onPressed: () => calendar.shift(1),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        drawer: SideMenu(
+          email: auth.email ?? '',
+          onImport: () => importPersonalBuys(context),
+          onExport: () => exportPersonalBuys(context),
+          onReset: () => confirmResetPersonalCalendar(context),
+        ),
+        floatingActionButton: weekend
+            ? null
+            : FloatingActionButton(
+                onPressed: () => showBuySheet(context, day: calendar.selected),
+                child: const Icon(Icons.add),
+              ),
+        body: Column(
+          children: [
+            if (calendar.alertMessage != null)
+              MaterialBanner(
+                content: Text(calendar.alertMessage!),
+                actions: [
+                  TextButton(
+                    onPressed: calendar.dismissAlert,
+                    child: const Text('Hide'),
+                  ),
+                ],
+              ),
+            if (calendar.loading) const LinearProgressIndicator(),
+            if (calendar.error != null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(calendar.error!),
+              ),
+            const PortfolioBar(),
+            Expanded(child: _calendarBody(context, calendar)),
+          ],
+        ),
       ),
     );
   }

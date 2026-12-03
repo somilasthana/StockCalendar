@@ -15,8 +15,29 @@ const _tealDeep = Color(0xFF149A94);
 const _mint = Color(0xFFF3F7F6);
 
 /// First screen of Personal Stock Calendar, before the calendar itself.
-class PersonalLandingScreen extends StatelessWidget {
+class PersonalLandingScreen extends StatefulWidget {
   const PersonalLandingScreen({super.key});
+
+  @override
+  State<PersonalLandingScreen> createState() => _PersonalLandingScreenState();
+}
+
+class _PersonalLandingScreenState extends State<PersonalLandingScreen> {
+  String? _boundUid;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.read<AuthController>();
+    final uid = auth.uid;
+    if (uid == null || uid == _boundUid) return;
+    _boundUid = uid;
+    final firebase = auth.firebaseActive;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<CalendarController>().bind(uid: uid, firebase: firebase);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,10 +137,8 @@ class _LandingBody extends StatelessWidget {
   }
 }
 
-Future<void> _importPortfolio(BuildContext context) async {
-  final imported = await importPersonalBuys(context);
-  if (!context.mounted || !imported) return;
-  openPersonalCalendar(context, CalendarView.month);
+Future<void> _importPortfolio(BuildContext context) {
+  return importPersonalBuys(context);
 }
 
 class _LandingActions extends StatelessWidget {

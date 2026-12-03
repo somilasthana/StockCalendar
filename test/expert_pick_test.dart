@@ -790,6 +790,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.widgetWithText(ListTile, 'Month'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Week'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Day'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Reset Calendar'), findsNothing);
   });
 

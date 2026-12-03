@@ -119,6 +119,14 @@ void main() {
 
     final today = dateOnly(DateTime.now());
     expect(find.text(monthTitle(today)), findsOneWidget);
+    expect(find.text('Portfolio Choice'), findsOneWidget);
+    expect(find.text('My Portfolio'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save'))
+          .onPressed,
+      isNull,
+    );
     expect(
       find.text('Buys stay on this device until Firebase is connected.'),
       findsNothing,
@@ -141,6 +149,12 @@ void main() {
     await pressSave(tester);
 
     expect(find.text('ITC Limited'), findsWidgets);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save'))
+          .onPressed,
+      isNotNull,
+    );
 
     await tapDay(tester, openDay.day);
     await tester.pump(const Duration(milliseconds: 300));
@@ -252,6 +266,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(monthTitle(dateOnly(DateTime.now()))), findsOneWidget);
+    expect(find.text('Portfolio Choice'), findsOneWidget);
+    expect(find.text('My Portfolio'), findsOneWidget);
   });
 
   testWidgets('home control returns to the tool cards', (tester) async {

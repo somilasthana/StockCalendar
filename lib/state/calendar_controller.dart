@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/firestore_series_repository.dart';
 import '../data/local_series_repository.dart';
+import '../data/portfolio_store.dart';
 import '../data/series_repository.dart';
 import '../logic/dates.dart';
 import '../logic/series_edit.dart';
 import '../models/buy_series.dart';
 import '../models/expert_run.dart';
+import '../models/saved_portfolio.dart';
 import '../services/notification_service.dart';
 
 enum CalendarView { year, month, week, day }
@@ -26,9 +28,36 @@ class CalendarController extends ChangeNotifier {
   bool _hasBinding = false;
   String? _boundUid;
   bool _boundFirebase = false;
+  Future<void>? _bindTask;
+
+  /// Personal calendars keep one working copy per portfolio. Expert and
+  /// trigger calendars keep writing straight to their own repository.
+  bool _portfoliosActive = false;
+  PortfolioBook _book = PortfolioBook.initial(const []);
+  late final PortfolioStore _portfolioStore = PortfolioStore(_prefs);
 
   /// Expert calendar buys come from a scrip. They are not typed in by hand.
   bool get manualBuysLocked => _isolated;
+
+  /// True after the personal calendar has loaded its portfolios.
+  bool get usesPortfolios => _portfoliosActive;
+
+  List<SavedPortfolio> portfolios = const [];
+  String? selectedPortfolioId;
+
+  /// Adds, edits, and removes stay on screen until Save.
+  bool portfolioDirty = false;
+
+  String get selectedPortfolioName {
+    for (final portfolio in portfolios) {
+      if (portfolio.id == selectedPortfolioId) return portfolio.name;
+    }
+    return defaultPortfolioName;
+  }
+
+  List<String> get portfolioNames => [
+    for (final portfolio in portfolios) portfolio.name,
+  ];
 
   CalendarView view = CalendarView.month;
   DateTime selected = dateOnly(DateTime.now());
@@ -83,21 +112,32 @@ class CalendarController extends ChangeNotifier {
     };
   }
 
-  Future<void> bind({required String? uid, required bool firebase}) async {
+  Future<void> bind({required String? uid, required bool firebase}) {
     if (_hasBinding &&
         !_isolated &&
         _boundUid == uid &&
         _boundFirebase == firebase) {
-      return;
+      return _bindTask ?? Future<void>.value();
     }
     _hasBinding = true;
     _boundUid = uid;
     _boundFirebase = firebase;
+    final task = _bind(uid: uid, firebase: firebase);
+    _bindTask = task;
+    return task;
+  }
+
+  Future<void> _bind({required String? uid, required bool firebase}) async {
     await _sub?.cancel();
     _sub = null;
     _repo = null;
+    _portfoliosActive = false;
     if (uid == null) {
       series = [];
+      portfolios = const [];
+      selectedPortfolioId = null;
+      portfolioDirty = false;
+      _book = PortfolioBook.initial(const []);
       loading = false;
       error = null;
       notifyListeners();
@@ -111,25 +151,50 @@ class CalendarController extends ChangeNotifier {
     loading = true;
     error = null;
     notifyListeners();
-    final first = Completer<void>();
-    _sub = _repo!.watch().listen(
-      (items) async {
-        series = items;
-        loading = false;
-        error = null;
-        notifyListeners();
-        if (!first.isCompleted) first.complete();
-        alertMessage = await _notifications.reschedule(items);
-        notifyListeners();
-      },
-      onError: (Object _) {
-        loading = false;
-        error = 'Could not load buys.';
-        notifyListeners();
-        if (!first.isCompleted) first.complete();
-      },
+    try {
+      final book = await _loadBook(uid);
+      _applyBook(book);
+      _portfoliosActive = true;
+      loading = false;
+      error = null;
+      notifyListeners();
+      alertMessage = await _notifications.reschedule(_book.allBuys);
+      notifyListeners();
+    } catch (_) {
+      _hasBinding = false;
+      _portfoliosActive = false;
+      loading = false;
+      error = 'Could not load buys.';
+      notifyListeners();
+    }
+  }
+
+  /// Reads the portfolio book. The first time, buys already on the phone
+  /// become My Portfolio. A cloud read that fails is not saved, so the next
+  /// open can try again.
+  Future<PortfolioBook> _loadBook(String uid) async {
+    final existing = _portfolioStore.read(uid);
+    if (existing != null) return existing;
+    final repo = _repo;
+    if (repo is LocalSeriesRepository) {
+      final book = PortfolioBook.initial(repo.readAll());
+      await _portfolioStore.write(uid, book);
+      return book;
+    }
+    final legacy = await repo!.watch().first.timeout(
+      const Duration(seconds: 15),
     );
-    await first.future.timeout(const Duration(seconds: 15), onTimeout: () {});
+    final book = PortfolioBook.initial(legacy);
+    await _portfolioStore.write(uid, book);
+    return book;
+  }
+
+  void _applyBook(PortfolioBook book) {
+    _book = book.normalized();
+    portfolios = _book.portfolios;
+    selectedPortfolioId = _book.selectedId;
+    series = [..._book.selected.buys];
+    portfolioDirty = false;
   }
 
   void dismissAlert() {
@@ -141,6 +206,7 @@ class CalendarController extends ChangeNotifier {
   Future<void> bindIsolated(SeriesRepository repo) async {
     await _sub?.cancel();
     _isolated = true;
+    _portfoliosActive = false;
     _repo = repo;
     loading = false;
     error = null;
@@ -173,7 +239,8 @@ class CalendarController extends ChangeNotifier {
 
   Future<void> refreshAlerts() async {
     if (_isolated) return;
-    alertMessage = await _notifications.reschedule(series);
+    final buys = _portfoliosActive ? _book.allBuys : series;
+    alertMessage = await _notifications.reschedule(buys);
     notifyListeners();
   }
 
@@ -219,6 +286,13 @@ class CalendarController extends ChangeNotifier {
           : null,
       createdAt: DateTime.now().toUtc(),
     );
+    if (_portfoliosActive) {
+      series = [...series, item];
+      portfolioDirty = true;
+      notifyListeners();
+      return null;
+    }
+    if (_repo == null) return 'Could not save this buy.';
     try {
       await _repo?.saveNew(item);
     } catch (_) {
@@ -245,8 +319,26 @@ class CalendarController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Removes every buy, including repeats, and clears scheduled alerts.
+  /// Removes every buy in the open portfolio. The name stays in the list.
+  ///
+  /// Expert and trigger calendars still clear their own repository.
   Future<String?> resetCalendar() async {
+    if (_portfoliosActive) {
+      final id = selectedPortfolioId;
+      final uid = _boundUid;
+      if (id == null || uid == null) return 'Could not reset the calendar.';
+      final book = _book.replace(id, const []);
+      try {
+        await _portfolioStore.write(uid, book);
+      } catch (_) {
+        return 'Could not reset the calendar.';
+      }
+      _applyBook(book);
+      notifyListeners();
+      alertMessage = await _notifications.reschedule(_book.allBuys);
+      notifyListeners();
+      return null;
+    }
     final repo = _repo;
     if (repo == null) return 'Could not reset the calendar.';
     try {
@@ -256,6 +348,79 @@ class CalendarController extends ChangeNotifier {
     } catch (_) {
       return 'Could not reset the calendar.';
     }
+    return null;
+  }
+
+  /// Writes the buys on screen into the open portfolio.
+  Future<String?> savePortfolioChanges() async {
+    final id = selectedPortfolioId;
+    final uid = _boundUid;
+    if (!_portfoliosActive || id == null || uid == null) {
+      return 'Choose a portfolio.';
+    }
+    final book = _book.replace(id, [...series]);
+    try {
+      await _portfolioStore.write(uid, book);
+    } catch (_) {
+      return 'Could not save this portfolio.';
+    }
+    _applyBook(book);
+    notifyListeners();
+    alertMessage = await _notifications.reschedule(_book.allBuys);
+    notifyListeners();
+    return null;
+  }
+
+  /// Drops adds, edits, and removes that have not been saved.
+  void discardPortfolioChanges() {
+    if (!_portfoliosActive) return;
+    series = [..._book.selected.buys];
+    portfolioDirty = false;
+    notifyListeners();
+  }
+
+  /// Loads a saved portfolio. Unsaved edits must be settled by the caller.
+  Future<void> selectPortfolio(String id) async {
+    final uid = _boundUid;
+    if (!_portfoliosActive || uid == null || id == selectedPortfolioId) return;
+    final book = _book.select(id);
+    await _portfolioStore.write(uid, book);
+    _applyBook(book);
+    notifyListeners();
+  }
+
+  /// Creates a portfolio or replaces the buys of one that already has this name.
+  Future<String?> storeImportedPortfolio({
+    required String name,
+    required List<BuySeries> buys,
+  }) async {
+    final uid = _boundUid;
+    if (!_portfoliosActive || uid == null) return 'Could not save these buys.';
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'Enter a portfolio name.';
+    final stored = [...buys];
+    final match = _book.findByName(trimmed);
+    final PortfolioBook book;
+    if (match != null) {
+      book = _book.replace(match.id, stored);
+    } else {
+      book = _book.add(
+        SavedPortfolio(
+          id: 'p_${DateTime.now().microsecondsSinceEpoch}',
+          name: trimmed,
+          buys: stored,
+        ),
+      );
+    }
+    try {
+      await _portfolioStore.write(uid, book);
+    } catch (_) {
+      return 'Could not save these buys.';
+    }
+    _applyBook(book);
+    notifyListeners();
+    alertMessage = await _notifications.reschedule(_book.allBuys);
+    notifyListeners();
     return null;
   }
 
@@ -312,6 +477,12 @@ class CalendarController extends ChangeNotifier {
       notes: notes,
       newId: DateTime.now().microsecondsSinceEpoch.toString(),
     );
+    if (_portfoliosActive) {
+      this.series = applySeriesChange(this.series, series.id, change);
+      portfolioDirty = true;
+      notifyListeners();
+      return null;
+    }
     try {
       await _repo?.apply(series.id, change);
     } catch (_) {
@@ -322,6 +493,12 @@ class CalendarController extends ChangeNotifier {
 
   Future<void> deleteBuy(BuySeries series, DateTime day) async {
     final change = deleteFromDate(series, day);
+    if (_portfoliosActive) {
+      this.series = applySeriesChange(this.series, series.id, change);
+      portfolioDirty = true;
+      notifyListeners();
+      return;
+    }
     await _repo?.apply(series.id, change);
   }
 }

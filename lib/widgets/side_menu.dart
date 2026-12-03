@@ -43,7 +43,7 @@ class SideMenu extends StatelessWidget {
                 final navigator = Navigator.of(context);
                 navigator.pop();
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (navigator.canPop()) navigator.pop();
+                  navigator.maybePop();
                 });
               },
             ),

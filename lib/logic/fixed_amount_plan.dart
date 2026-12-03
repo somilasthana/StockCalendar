@@ -25,14 +25,18 @@ class FixedAmountPlan {
     required this.status,
     this.buys = const [],
     this.missingPrice = const [],
+    this.unfetched = const [],
   });
 
   final FixedAmountStatus status;
   final List<BuySeries> buys;
 
   /// Stocks skipped on a day because that day's close was missing.
-  /// They stay in the basket.
+  /// They stay in the basket and can still be bought on another day.
   final List<PlanStock> missingPrice;
+
+  /// Stocks with no closing prices at all. They are left out of the basket.
+  final List<PlanStock> unfetched;
 }
 
 /// Whole shares. A close at or under [amount] buys at least one share.
@@ -69,11 +73,13 @@ int? rupeeAmount(String label) {
 /// Round-robin buys from the start date [published] through [today], weekdays only.
 ///
 /// [closes] maps a symbol to that symbol's positive closing prices, keyed by
-/// `yyyy-MM-dd`. One stock is bought on a weekday. A stock priced above
-/// [amount], or missing a close while another stock has one, yields to the
-/// next stock that same day. When nobody can be bought, the same stock is
-/// tried again on the next open day. A weekday with no close for anyone is a
-/// market holiday: it is skipped and does not move the turn.
+/// `yyyy-MM-dd`. A symbol with no positive close is dropped before the
+/// rotation starts, so it is never bought. One remaining stock is bought on a
+/// weekday. A stock priced above [amount], or missing a close while another
+/// stock has one, yields to the next stock that same day. When nobody can be
+/// bought, the same stock is tried again on the next open day. A weekday with
+/// no close for anyone is a market holiday: it is skipped and does not move
+/// the turn.
 FixedAmountPlan planFixedAmount({
   required String title,
   required List<PlanStock> basket,
@@ -93,6 +99,22 @@ FixedAmountPlan planFixedAmount({
   final buys = <BuySeries>[];
   final missing = <PlanStock>[];
   final missingCodes = <String>{};
+  final unfetched = <PlanStock>[];
+  final tradable = <PlanStock>[];
+  for (final stock in basket) {
+    if (_hasAnyClose(closes, stock.code)) {
+      tradable.add(stock);
+    } else {
+      unfetched.add(stock);
+    }
+  }
+  if (tradable.isEmpty) {
+    return FixedAmountPlan(
+      status: FixedAmountStatus.noPrices,
+      unfetched: unfetched,
+    );
+  }
+
   var pointer = 0;
   var sawPrice = false;
   var date = dateOnly(published);
@@ -102,24 +124,24 @@ FixedAmountPlan planFixedAmount({
     if (!isWeekend(date)) {
       final iso = formatIsoDate(date);
       final quotes = <int, double>{};
-      for (var index = 0; index < basket.length; index++) {
-        final price = _close(closes, basket[index].code, iso);
+      for (var index = 0; index < tradable.length; index++) {
+        final price = _close(closes, tradable[index].code, iso);
         if (price != null) quotes[index] = price;
       }
       if (quotes.isNotEmpty) {
         sawPrice = true;
         var cursor = pointer;
         var placedAt = -1;
-        for (var step = 0; step < basket.length; step++) {
+        for (var step = 0; step < tradable.length; step++) {
           final price = quotes[cursor];
           if (price == null) {
-            final stock = basket[cursor];
+            final stock = tradable[cursor];
             final code = normalizeSymbol(stock.code);
             if (missingCodes.add(code)) missing.add(stock);
           } else {
             final shares = sharesForAmount(amount, price);
             if (shares >= 1) {
-              final stock = basket[cursor];
+              final stock = tradable[cursor];
               buys.add(
                 BuySeries(
                   id: '${createdAt.microsecondsSinceEpoch}_${buys.length}',
@@ -140,21 +162,25 @@ FixedAmountPlan planFixedAmount({
               break;
             }
           }
-          cursor = (cursor + 1) % basket.length;
+          cursor = (cursor + 1) % tradable.length;
         }
-        if (placedAt >= 0) pointer = (placedAt + 1) % basket.length;
+        if (placedAt >= 0) pointer = (placedAt + 1) % tradable.length;
       }
     }
     date = addDays(date, 1);
   }
 
   if (!sawPrice) {
-    return const FixedAmountPlan(status: FixedAmountStatus.noPrices);
+    return FixedAmountPlan(
+      status: FixedAmountStatus.noPrices,
+      unfetched: unfetched,
+    );
   }
   return FixedAmountPlan(
     status: FixedAmountStatus.ready,
     buys: buys,
     missingPrice: missing,
+    unfetched: unfetched,
   );
 }
 
@@ -164,7 +190,11 @@ String describeFixedAmount(FixedAmountPlan plan, int amount) {
       return 'There is no market day from the starting date through today. '
           'The calendar was left unchanged.';
     case FixedAmountStatus.noPrices:
-      return 'No closing prices were found. The calendar was left unchanged.';
+      final dropped = _unfetchedSentence(plan.unfetched);
+      if (dropped.isEmpty) {
+        return 'No closing prices were found. The calendar was left unchanged.';
+      }
+      return '$dropped The calendar was left unchanged.';
     case FixedAmountStatus.ready:
       final buffer = StringBuffer();
       final count = plan.buys.length;
@@ -177,15 +207,53 @@ String describeFixedAmount(FixedAmountPlan plan, int amount) {
         final noun = count == 1 ? 'buy' : 'buys';
         buffer.write('Added $count $noun.');
       }
+      final dropped = _unfetchedSentence(plan.unfetched);
+      if (dropped.isNotEmpty) {
+        buffer.writeln();
+        buffer.write(dropped);
+      }
       for (final stock in plan.missingPrice) {
         buffer.writeln();
         buffer.write(
-          '${normalizeSymbol(stock.code)} (${stock.name}) had no closing price '
+          '${_stockLabel(stock)} had no closing price '
           'on some days and was skipped on those days.',
         );
       }
       return buffer.toString();
   }
+}
+
+String _unfetchedSentence(List<PlanStock> stocks) {
+  if (stocks.isEmpty) return '';
+  final named = _joinAnd([for (final stock in stocks) _stockLabel(stock)]);
+  if (stocks.length == 1) {
+    return 'Could not fetch data for $named, dropping it from the analysis. '
+        "It won't be added to the calendar.";
+  }
+  return 'Could not fetch data for $named, dropping them from the analysis. '
+      "They won't be added to the calendar.";
+}
+
+String _stockLabel(PlanStock stock) {
+  final name = stock.name.trim();
+  final code = normalizeSymbol(stock.code);
+  if (name.isEmpty) return code;
+  return '$code ($name)';
+}
+
+String _joinAnd(List<String> names) {
+  if (names.length <= 1) return names.isEmpty ? '' : names.single;
+  if (names.length == 2) return '${names[0]} and ${names[1]}';
+  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+}
+
+bool _hasAnyClose(Map<String, Map<String, double>> closes, String code) {
+  final series = closes[normalizeSymbol(code)];
+  if (series == null) return false;
+  for (final price in series.values) {
+    if (price > 0) return true;
+  }
+  return false;
 }
 
 double? _close(

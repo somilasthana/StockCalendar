@@ -35,7 +35,11 @@ SeriesChange editFromDate({
   final code = normalizeSymbol(symbol);
   if (!target.isAfter(series.anchorDate)) {
     return SeriesChange(
-      updated: series.copyWith(stockName: name, symbol: code, notes: notes.trim()),
+      updated: series.copyWith(
+        stockName: name,
+        symbol: code,
+        notes: notes.trim(),
+      ),
     );
   }
 
@@ -89,7 +93,9 @@ String? validateBuy({
   if (frequency == RepeatFrequency.days && interval < 1) {
     return 'Enter how many days between buys.';
   }
-  if (frequency != RepeatFrequency.none && endType == RepeatEnd.count && count < 1) {
+  if (frequency != RepeatFrequency.none &&
+      endType == RepeatEnd.count &&
+      count < 1) {
     return 'Enter how many times to repeat.';
   }
   if (frequency != RepeatFrequency.none && endType == RepeatEnd.until) {
@@ -103,4 +109,22 @@ String? validateBuy({
     return '$code is already on this day.';
   }
   return null;
+}
+
+/// Applies an edit or delete to an in-memory list.
+List<BuySeries> applySeriesChange(
+  List<BuySeries> items,
+  String originalId,
+  SeriesChange change,
+) {
+  final next = <BuySeries>[
+    for (final item in items)
+      if (item.id != originalId) item,
+  ];
+  if (!change.deleteOriginal && change.updated != null) {
+    next.add(change.updated!);
+  }
+  final created = change.created;
+  if (created != null) next.add(created);
+  return next;
 }

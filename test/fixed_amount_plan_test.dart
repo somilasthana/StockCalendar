@@ -211,6 +211,42 @@ void main() {
     );
   });
 
+  test('stocks with no prices are dropped and named together', () {
+    final plan = planFixedAmount(
+      title: 'Roadmap',
+      basket: [
+        stock('Kwality Pharmaceuticals Limited', 'KWALITY'),
+        stock('Stock B', 'BBB'),
+        stock('Namo eWaste Management Limited', 'NAMOEWASTE'),
+      ],
+      amount: 2000,
+      published: DateTime(2026, 10, 21),
+      today: DateTime(2026, 10, 23),
+      closes: {
+        'KWALITY': const {},
+        'BBB': flat(400, ['2026-10-21', '2026-10-22', '2026-10-23']),
+      },
+      createdAt: created,
+    );
+
+    expect(
+      plan.buys.map((buy) => buy.symbol).toList(),
+      ['BBB', 'BBB', 'BBB'],
+    );
+    expect(plan.unfetched.map((stock) => stock.code), [
+      'KWALITY',
+      'NAMOEWASTE',
+    ]);
+    expect(plan.missingPrice, isEmpty);
+    expect(
+      describeFixedAmount(plan, 2000),
+      'Added 3 buys.\n'
+      'Could not fetch data for KWALITY (Kwality Pharmaceuticals Limited) '
+      'and NAMOEWASTE (Namo eWaste Management Limited), dropping them from '
+      "the analysis. They won't be added to the calendar.",
+    );
+  });
+
   test('no prices and a future publish date leave the result unapplied', () {
     final noPrices = planFixedAmount(
       title: 'Roadmap',
@@ -223,6 +259,12 @@ void main() {
     );
     expect(noPrices.status, FixedAmountStatus.noPrices);
     expect(noPrices.buys, isEmpty);
+    expect(noPrices.unfetched.map((stock) => stock.code), ['AAA']);
+    expect(
+      describeFixedAmount(noPrices, 2000),
+      "Could not fetch data for AAA (Stock A), dropping it from the analysis. "
+      "It won't be added to the calendar. The calendar was left unchanged.",
+    );
 
     final future = planFixedAmount(
       title: 'Roadmap',

@@ -17,6 +17,9 @@ class LocalSeriesRepository implements SeriesRepository {
 
   String get _key => 'series_$userId';
 
+  /// Buys saved before portfolios existed. The portfolio book reads this once.
+  List<BuySeries> readAll() => _read();
+
   List<BuySeries> _read() {
     final raw = _prefs.getString(_key);
     if (raw == null || raw.isEmpty) return [];

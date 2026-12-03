@@ -82,22 +82,6 @@ class ExpertSideMenu extends StatelessWidget {
                 'Month',
                 scheme,
               ),
-              _item(
-                context,
-                calendar,
-                CalendarView.week,
-                Icons.view_week,
-                'Week',
-                scheme,
-              ),
-              _item(
-                context,
-                calendar,
-                CalendarView.day,
-                Icons.view_day,
-                'Day',
-                scheme,
-              ),
             ],
             _action(context, Icons.refresh, 'Refresh Scrip', onImport),
             _action(
