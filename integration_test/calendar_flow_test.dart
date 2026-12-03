@@ -40,12 +40,15 @@ Future<void> tapText(WidgetTester tester, String text) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('sign up, add a buy, walk the views, and send a test alert', (tester) async {
+  testWidgets('sign up, add a buy, walk the views, and send a test alert', (
+    tester,
+  ) async {
     await app.main();
     await waitFor(tester, find.text('Registration'));
 
     final raw = await rootBundle.loadString('assets/data.json');
-    final secret = (jsonDecode(raw) as Map<String, dynamic>)['secretKey'] as String;
+    final secret =
+        (jsonDecode(raw) as Map<String, dynamic>)['secretKey'] as String;
     await tester.enterText(find.byType(TextField).at(0), 'owner@example.com');
     await tester.enterText(find.byType(TextField).at(1), '1234');
     await tester.enterText(find.byType(TextField).at(2), secret);
@@ -54,6 +57,10 @@ void main() {
     await tapText(tester, "Let's Get Started");
     await waitFor(tester, find.text('Personal Stock Calendar'));
     await tapText(tester, 'Personal Stock Calendar');
+    await waitFor(tester, find.text('for InvestorsZ'));
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tapText(tester, 'Month');
     await waitFor(tester, find.text(monthTitle(dateOnly(DateTime.now()))));
 
     final today = dateOnly(DateTime.now());

@@ -19,6 +19,107 @@ import '../widgets/side_menu.dart';
 import '../widgets/week_view.dart';
 import '../widgets/year_view.dart';
 
+/// Opens the same JSON picker as Import. Returns true when buys were saved.
+Future<bool> importPersonalBuys(BuildContext context) async {
+  final picked = await FilePicker.pickFile(
+    dialogTitle: 'Import buys',
+    type: FileType.custom,
+    allowedExtensions: const ['json'],
+  );
+  if (!context.mounted || picked == null) return false;
+
+  final String text;
+  try {
+    text = utf8.decode(await picked.readAsBytes());
+  } catch (_) {
+    if (!context.mounted) return false;
+    await _showNotice(context, 'Import', 'This file could not be read.');
+    return false;
+  }
+  if (!context.mounted) return false;
+
+  final calendar = context.read<CalendarController>();
+  final result = parseImportBuys(text, existing: calendar.series);
+  if (result.fileError == null && result.accepted.isNotEmpty) {
+    final saveError = await calendar.saveImported(result.accepted);
+    if (!context.mounted) return false;
+    if (saveError != null) {
+      await _showNotice(context, 'Import', saveError);
+      return false;
+    }
+  }
+  if (!context.mounted) return false;
+  await _showNotice(context, 'Import', describeImport(result));
+  return result.fileError == null && result.accepted.isNotEmpty;
+}
+
+Future<void> exportPersonalBuys(BuildContext context) async {
+  final document = exportBuys(context.read<CalendarController>().series);
+  if (document == null) {
+    await _showNotice(context, 'Export', noBuysToExport);
+    return;
+  }
+
+  final Uri? saved;
+  try {
+    saved = await saveExportFile(
+      fileName: exportFileName(DateTime.now()),
+      bytes: utf8.encode(document.json),
+    );
+  } catch (_) {
+    if (!context.mounted) return;
+    await _showNotice(context, 'Export', 'This file could not be saved.');
+    return;
+  }
+  if (!context.mounted || saved == null) return;
+  await _showNotice(context, 'Export', describeExport(document.count));
+}
+
+Future<void> confirmResetPersonalCalendar(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Reset Calendar'),
+      content: const Text(
+        'This will remove all entries, including repeats. Are you sure?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('No'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: const Text('Yes'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  final message = await context.read<CalendarController>().resetCalendar();
+  if (!context.mounted || message == null) return;
+  await _showNotice(context, 'Reset Calendar', message);
+}
+
+Future<void> _showNotice(BuildContext context, String title, String message) {
+  return showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(child: Text(message)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+}
+
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
@@ -107,105 +208,6 @@ class _CalendarScreenState extends State<CalendarScreen>
     );
   }
 
-  Future<void> _importBuys() async {
-    final picked = await FilePicker.pickFile(
-      dialogTitle: 'Import buys',
-      type: FileType.custom,
-      allowedExtensions: const ['json'],
-    );
-    if (!mounted || picked == null) return;
-
-    final String text;
-    try {
-      text = utf8.decode(await picked.readAsBytes());
-    } catch (_) {
-      if (!mounted) return;
-      await _showNotice('Import', 'This file could not be read.');
-      return;
-    }
-    if (!mounted) return;
-
-    final calendar = context.read<CalendarController>();
-    final result = parseImportBuys(text, existing: calendar.series);
-    if (result.fileError == null && result.accepted.isNotEmpty) {
-      final saveError = await calendar.saveImported(result.accepted);
-      if (!mounted) return;
-      if (saveError != null) {
-        await _showNotice('Import', saveError);
-        return;
-      }
-    }
-    if (!mounted) return;
-    await _showNotice('Import', describeImport(result));
-  }
-
-  Future<void> _exportBuys() async {
-    final document = exportBuys(context.read<CalendarController>().series);
-    if (document == null) {
-      await _showNotice('Export', noBuysToExport);
-      return;
-    }
-
-    final Uri? saved;
-    try {
-      saved = await saveExportFile(
-        fileName: exportFileName(DateTime.now()),
-        bytes: utf8.encode(document.json),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      await _showNotice('Export', 'This file could not be saved.');
-      return;
-    }
-    if (!mounted || saved == null) return;
-    await _showNotice('Export', describeExport(document.count));
-  }
-
-  Future<void> _resetCalendar() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reset Calendar'),
-        content: const Text(
-          'This will remove all entries, including repeats. Are you sure?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('No'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const Text('Yes'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final message = await context.read<CalendarController>().resetCalendar();
-    if (!mounted || message == null) return;
-    await _showNotice('Reset Calendar', message);
-  }
-
-  Future<void> _showNotice(String title, String message) {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(child: Text(message)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _openDay(BuildContext context, DateTime day) {
     if (isWeekend(day)) return;
     final calendar = context.read<CalendarController>();
@@ -253,9 +255,9 @@ class _CalendarScreenState extends State<CalendarScreen>
       ),
       drawer: SideMenu(
         email: auth.email ?? '',
-        onImport: _importBuys,
-        onExport: _exportBuys,
-        onReset: _resetCalendar,
+        onImport: () => importPersonalBuys(context),
+        onExport: () => exportPersonalBuys(context),
+        onReset: () => confirmResetPersonalCalendar(context),
       ),
       floatingActionButton: weekend
           ? null

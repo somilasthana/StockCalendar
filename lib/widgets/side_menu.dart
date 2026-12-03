@@ -14,12 +14,16 @@ class SideMenu extends StatelessWidget {
     required this.onImport,
     required this.onExport,
     required this.onReset,
+    this.onSelectView,
   });
 
   final String email;
   final VoidCallback onImport;
   final VoidCallback onExport;
   final VoidCallback onReset;
+
+  /// Set on the landing page, where choosing a view also opens the calendar.
+  final void Function(CalendarView view)? onSelectView;
 
   @override
   Widget build(BuildContext context) {
@@ -204,8 +208,13 @@ class SideMenu extends StatelessWidget {
         leading: Icon(icon),
         title: Text(label),
         onTap: () {
-          calendar.show(view);
+          final open = onSelectView;
           Navigator.pop(context);
+          if (open != null) {
+            open(view);
+            return;
+          }
+          calendar.show(view);
         },
       ),
     );

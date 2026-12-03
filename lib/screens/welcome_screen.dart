@@ -6,7 +6,7 @@ import '../expertpick/expert_calendar_scope.dart';
 import '../state/auth_controller.dart';
 import '../theme/calendar_theme.dart';
 import '../triggertool/trigger_landing_screen.dart';
-import 'calendar_screen.dart';
+import 'personal_landing_screen.dart';
 
 const _ink = Color(0xFF1B2330);
 const _muted = Color(0xFF5C6770);
@@ -40,8 +40,8 @@ class HomeScreen extends StatelessWidget {
         onOpenCalendar: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              settings: const RouteSettings(name: '/calendar'),
-              builder: (_) => const CalendarScreen(),
+              settings: const RouteSettings(name: '/personal'),
+              builder: (_) => const PersonalLandingScreen(),
             ),
           );
         },
@@ -230,8 +230,7 @@ class _ToolsPage extends StatelessWidget {
           _ToolCard(
             icon: Icons.bolt,
             title: 'Auto Trigger Tool',
-            detail:
-                'Set a future buy price and add the stock when that trigger is hit.',
+            detail: 'Set a future buy price and add the stock when that trigger is hit.',
             onTap: onOpenTrigger,
           ),
         ],
