@@ -81,47 +81,63 @@ void main() {
     expect(calendar.portfolioDirty, isFalse);
   });
 
-  test(
-    'Save keeps edits and switching portfolios remembers the last one',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final calendar = await _open(prefs);
-      final error = await calendar.createBuy(
-        stockName: 'ITC Limited',
-        symbol: 'itc',
-        notes: '',
-        day: DateTime(2026, 12, 3),
-        frequency: RepeatFrequency.none,
-        interval: 1,
-        endType: RepeatEnd.forever,
-        count: 1,
-        untilDate: null,
-      );
-      expect(error, isNull);
-      expect(calendar.portfolioDirty, isTrue);
+  test('a new buy is stored on the open portfolio immediately', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final calendar = await _open(prefs);
+    final error = await calendar.createBuy(
+      stockName: 'ITC Limited',
+      symbol: 'itc',
+      notes: '',
+      day: DateTime(2026, 12, 3),
+      frequency: RepeatFrequency.none,
+      interval: 1,
+      endType: RepeatEnd.forever,
+      count: 1,
+      untilDate: null,
+    );
+    expect(error, isNull);
+    expect(calendar.portfolioDirty, isFalse);
 
-      final beforeSave = await _open(prefs);
-      expect(beforeSave.series, isEmpty);
+    final again = await _open(prefs);
+    expect(again.selectedPortfolioName, 'My Portfolio');
+    expect(again.series.single.symbol, 'ITC');
+  });
 
-      expect(await calendar.savePortfolioChanges(), isNull);
-      expect(calendar.portfolioDirty, isFalse);
+  test('delete removes the portfolio and returns to My Portfolio', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final calendar = await _open(prefs);
+    await calendar.createBuy(
+      stockName: 'ITC Limited',
+      symbol: 'itc',
+      notes: '',
+      day: DateTime(2026, 12, 3),
+      frequency: RepeatFrequency.none,
+      interval: 1,
+      endType: RepeatEnd.forever,
+      count: 1,
+      untilDate: null,
+    );
+    await calendar.storeImportedPortfolio(name: 'Growth', buys: [_buy('TCS')]);
+    expect(calendar.canDeletePortfolio, isTrue);
 
-      await calendar.storeImportedPortfolio(
-        name: 'Growth',
-        buys: [_buy('TCS')],
-      );
-      await calendar.selectPortfolio(defaultPortfolioId);
-      expect(calendar.selectedPortfolioName, 'My Portfolio');
-      expect(calendar.series.single.symbol, 'ITC');
+    expect(await calendar.deleteSelectedPortfolio(), isNull);
+    expect(calendar.selectedPortfolioName, 'My Portfolio');
+    expect(calendar.series.single.symbol, 'ITC');
+    expect(calendar.portfolios.map((portfolio) => portfolio.name), [
+      'My Portfolio',
+    ]);
+    expect(calendar.canDeletePortfolio, isFalse);
+    expect(await calendar.deleteSelectedPortfolio(), isNotNull);
 
-      final again = await _open(prefs);
-      expect(again.selectedPortfolioName, 'My Portfolio');
-      expect(again.series.single.symbol, 'ITC');
-    },
-  );
+    final again = await _open(prefs);
+    expect(again.selectedPortfolioName, 'My Portfolio');
+    expect(again.series.single.symbol, 'ITC');
+    expect(again.portfolios, hasLength(1));
+  });
 
-  test('discard drops unsaved edits and reset keeps the name', () async {
+  test('reset clears the buys and keeps the name', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final calendar = await _open(prefs);
@@ -138,9 +154,6 @@ void main() {
       untilDate: null,
     );
     expect(calendar.series, hasLength(2));
-    calendar.discardPortfolioChanges();
-    expect(calendar.portfolioDirty, isFalse);
-    expect(calendar.series.single.symbol, 'ITC');
 
     expect(await calendar.resetCalendar(), isNull);
     expect(calendar.series, isEmpty);

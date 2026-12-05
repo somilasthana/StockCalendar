@@ -3,58 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../state/calendar_controller.dart';
 
-enum PortfolioLeave { save, discard, cancel }
-
-/// Asks before a dirty portfolio is left behind.
-///
-/// Returns true when the screen may continue. Save writes the open portfolio.
-/// Don't save reloads the last saved buys.
-Future<bool> settlePortfolioEdits(
-  BuildContext context,
-  CalendarController calendar,
-) async {
-  if (!calendar.usesPortfolios || !calendar.portfolioDirty) return true;
-  final choice = await showDialog<PortfolioLeave>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Save changes'),
-      content: Text(
-        'Save changes to ${calendar.selectedPortfolioName} before continuing?',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, PortfolioLeave.discard),
-          child: const Text("Don't save"),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, PortfolioLeave.cancel),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, PortfolioLeave.save),
-          child: const Text('Save'),
-        ),
-      ],
-    ),
-  );
-  switch (choice) {
-    case PortfolioLeave.save:
-      final error = await calendar.savePortfolioChanges();
-      if (!context.mounted) return false;
-      if (error != null) {
-        await showPortfolioNotice(context, 'Save', error);
-        return false;
-      }
-      return true;
-    case PortfolioLeave.discard:
-      calendar.discardPortfolioChanges();
-      return true;
-    case PortfolioLeave.cancel:
-    case null:
-      return false;
-  }
-}
-
 Future<void> showPortfolioNotice(
   BuildContext context,
   String title,
@@ -75,7 +23,38 @@ Future<void> showPortfolioNotice(
   );
 }
 
-/// Portfolio Choice, and Save for the buys changed since the last load.
+Future<void> _confirmDeletePortfolio(
+  BuildContext context,
+  CalendarController calendar,
+) async {
+  final name = calendar.selectedPortfolioName;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Delete portfolio'),
+      content: Text('This will remove $name and every buy on its calendar.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('No'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: const Text('Yes'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  final error = await calendar.deleteSelectedPortfolio();
+  if (!context.mounted || error == null) return;
+  await showPortfolioNotice(context, 'Delete portfolio', error);
+}
+
+/// Portfolio Choice, and Delete for the portfolio on screen.
 class PortfolioBar extends StatelessWidget {
   const PortfolioBar({super.key});
 
@@ -127,17 +106,12 @@ class PortfolioBar extends StatelessWidget {
                                 ),
                               ),
                           ],
-                          onChanged: (id) async {
+                          onChanged: (id) {
                             if (id == null ||
                                 id == calendar.selectedPortfolioId) {
                               return;
                             }
-                            final ready = await settlePortfolioEdits(
-                              context,
-                              calendar,
-                            );
-                            if (!ready || !context.mounted) return;
-                            await calendar.selectPortfolio(id);
+                            calendar.selectPortfolio(id);
                           },
                         ),
                       ),
@@ -148,11 +122,12 @@ class PortfolioBar extends StatelessWidget {
               const SizedBox(width: 8),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(64, 34),
-                  maximumSize: const Size(96, 34),
+                  minimumSize: const Size(72, 34),
+                  maximumSize: const Size(110, 34),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   visualDensity: VisualDensity.compact,
+                  foregroundColor: Theme.of(context).colorScheme.error,
                   side: BorderSide(color: line),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -162,14 +137,10 @@ class PortfolioBar extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                onPressed: calendar.portfolioDirty
-                    ? () async {
-                        final error = await calendar.savePortfolioChanges();
-                        if (!context.mounted || error == null) return;
-                        await showPortfolioNotice(context, 'Save', error);
-                      }
+                onPressed: calendar.canDeletePortfolio
+                    ? () => _confirmDeletePortfolio(context, calendar)
                     : null,
-                child: const Text('Save'),
+                child: const Text('Delete'),
               ),
             ],
           ),

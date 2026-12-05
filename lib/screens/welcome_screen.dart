@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../expertpick/expert_calendar_scope.dart';
 import '../state/auth_controller.dart';
+import '../state/calendar_controller.dart';
 import '../theme/calendar_theme.dart';
 import '../triggertool/trigger_landing_screen.dart';
 import 'personal_landing_screen.dart';
@@ -49,7 +50,9 @@ class HomeScreen extends StatelessWidget {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               settings: const RouteSettings(name: '/expert-calendar'),
-              builder: (_) => const ExpertCalendarScope(),
+              builder: (_) => ExpertCalendarScope(
+                personal: context.read<CalendarController>(),
+              ),
             ),
           );
         },

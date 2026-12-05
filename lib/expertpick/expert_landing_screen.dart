@@ -17,9 +17,14 @@ const _mint = Color(0xFFF3F7F6);
 
 /// The screen behind the first expert-scrip dialog.
 class ExpertLandingScreen extends StatelessWidget {
-  const ExpertLandingScreen({super.key, required this.imports});
+  const ExpertLandingScreen({
+    super.key,
+    required this.imports,
+    this.personal,
+  });
 
   final ExpertImportStore imports;
+  final CalendarController? personal;
 
   @override
   Widget build(BuildContext context) {
@@ -40,18 +45,25 @@ class ExpertLandingScreen extends StatelessWidget {
               context,
               imports: imports,
               calendar: context.read<CalendarController>(),
+              personal: personal,
             ),
             onExpertPick: () => reopenExpertOpinion(
               context,
               imports: imports,
               calendar: context.read<CalendarController>(),
+              personal: personal,
             ),
             onShowCalendar: () => presentExpertCalendar(
               context,
               imports: imports,
               fromCalendar: false,
+              personal: personal,
             ),
-            onPersonal: () => showOnTheWay(context),
+            onPersonal: () => addRememberedExpertToPersonal(
+              context,
+              imports: imports,
+              personal: personal,
+            ),
             onReset: () => resetExpertCalendar(context),
           ),
           body: const Stack(

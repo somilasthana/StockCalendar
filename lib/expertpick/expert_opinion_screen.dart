@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/dates.dart';
 import '../logic/fixed_amount_plan.dart';
@@ -6,8 +8,13 @@ import '../models/buy_series.dart';
 import '../models/daily_bar.dart';
 import '../models/expert_run.dart';
 import '../services/yahoo_price_service.dart';
+import '../state/auth_controller.dart';
+import '../state/calendar_controller.dart';
 import '../widgets/start_date_picker.dart';
+import 'add_to_personal.dart';
+import 'expert_opinion_memory.dart';
 import 'expert_scrip.dart';
+import 'expert_side_menu.dart';
 import 'expert_simulation_store.dart';
 import 'expert_video.dart';
 
@@ -46,6 +53,12 @@ class ExpertOpinionScreen extends StatefulWidget {
     this.store,
     this.clock,
     this.scrips = const [],
+    this.showMenu = false,
+    this.personalCalendar,
+    this.onRefreshScrip,
+    this.onExpertPick,
+    this.onShowCalendar,
+    this.onResetCalendar,
     this.initialIndex = 0,
     this.initialIncluded = const [],
     this.initialStrategy,
@@ -78,6 +91,17 @@ class ExpertOpinionScreen extends StatefulWidget {
 
   /// Imported expert scrips. Empty means the sample and Default Scrip.
   final List<ExpertScrip> scrips;
+
+  /// Opens the expert menu in place of the back button.
+  final bool showMenu;
+
+  /// Personal calendar that should show the new portfolio immediately.
+  final CalendarController? personalCalendar;
+
+  final void Function(BuildContext context)? onRefreshScrip;
+  final void Function(BuildContext context)? onExpertPick;
+  final void Function(BuildContext context)? onShowCalendar;
+  final void Function(BuildContext context)? onResetCalendar;
 
   /// Restores the screen that was open when the buys were saved.
   final int initialIndex;
@@ -123,6 +147,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     } else {
       _load();
     }
+    if (widget.showMenu && widget.scrips.isNotEmpty) _remember();
   }
 
   void _showImported(
@@ -146,6 +171,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     if (index < 0 || index == _index) return;
     _hideName();
     setState(() => _showImported(_imported, index: index));
+    _remember();
   }
 
   Future<void> _load() async {
@@ -160,6 +186,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
             : List<bool>.filled(scrip.stocks.length, true);
         _loading = false;
       });
+      _remember();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -184,6 +211,8 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     );
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.showMenu,
+        leading: widget.showMenu ? const DrawerButton() : null,
         title: Text.rich(
           TextSpan(
             style: titleStyle,
@@ -197,6 +226,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
           ),
         ),
       ),
+      drawer: widget.showMenu ? _menu(context) : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed || _scrip == null
@@ -331,7 +361,10 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
               child: Switch(
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 value: _included[index],
-                onChanged: (value) => setState(() => _included[index] = value),
+                onChanged: (value) {
+                  setState(() => _included[index] = value);
+                  _remember();
+                },
               ),
             ),
           ),
@@ -564,6 +597,44 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       prices[formatIsoDate(bar.date)] = close;
     }
     return prices;
+  }
+
+  void _remember() {
+    if (!widget.showMenu) return;
+    final scrip = _scrip;
+    if (scrip == null) return;
+    final label = _scripName;
+    final included = List<bool>.from(_included);
+    SharedPreferences.getInstance().then((prefs) {
+      return writeExpertOpinionMemory(
+        prefs,
+        label: label,
+        stocks: scrip.stocks,
+        included: included,
+      );
+    });
+  }
+
+  Widget _menu(BuildContext context) {
+    final email = context.read<AuthController>().email ?? '';
+    return ExpertSideMenu(
+      email: email,
+      onImport: () => widget.onRefreshScrip?.call(context),
+      onExpertPick: () => widget.onExpertPick?.call(context),
+      onShowCalendar: () => widget.onShowCalendar?.call(context),
+      onPersonal: () {
+        final scrip = _scrip;
+        if (scrip == null) return;
+        addSelectionToPersonalCalendar(
+          context,
+          scrip: scrip,
+          label: _scripName,
+          included: List<bool>.from(_included),
+          personal: widget.personalCalendar,
+        );
+      },
+      onReset: () => widget.onResetCalendar?.call(context),
+    );
   }
 
   Future<void> _warn(String message) {

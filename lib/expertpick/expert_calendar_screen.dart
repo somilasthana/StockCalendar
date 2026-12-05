@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/expert_run.dart';
 import '../logic/dates.dart';
 import '../logic/recurrence.dart';
 import '../screens/dashboard_screen.dart';
@@ -15,7 +16,9 @@ import '../widgets/day_view.dart';
 import '../widgets/month_view.dart';
 import '../widgets/week_view.dart';
 import '../widgets/year_view.dart';
+import 'add_to_personal.dart';
 import 'expert_import.dart';
+import 'expert_opinion_memory.dart';
 import 'expert_opinion_screen.dart';
 import 'expert_scrip.dart';
 import 'expert_side_menu.dart';
@@ -43,6 +46,7 @@ Future<void> offerFirstExpertScrip(
   BuildContext context, {
   required ExpertImportStore imports,
   required CalendarController calendar,
+  CalendarController? personal,
 }) async {
   while (true) {
     if (!context.mounted) return;
@@ -73,7 +77,13 @@ Future<void> offerFirstExpertScrip(
     if (choice == _FirstScripChoice.sample) {
       await rememberExpertPickChoice(expertPickChoiceDefault);
       if (!context.mounted) return;
-      openExpertOpinion(context, scrips: const [], calendar: calendar);
+      openExpertOpinion(
+        context,
+        scrips: const [],
+        calendar: calendar,
+        personal: personal,
+        imports: imports,
+      );
       return;
     }
     final picked = await pickExpertDriveFile(context, store: imports);
@@ -88,7 +98,13 @@ Future<void> offerFirstExpertScrip(
     if (!context.mounted) return;
     final scrips = await imports.read();
     if (!context.mounted) return;
-    openExpertOpinion(context, scrips: scrips, calendar: calendar);
+    openExpertOpinion(
+      context,
+      scrips: scrips,
+      calendar: calendar,
+      personal: personal,
+      imports: imports,
+    );
     return;
   }
 }
@@ -98,6 +114,7 @@ Future<void> refreshExpertScrip(
   BuildContext context, {
   required ExpertImportStore imports,
   required CalendarController calendar,
+  CalendarController? personal,
 }) async {
   final saved = await importExpertDriveFile(context, store: imports);
   if (!saved || !context.mounted) return;
@@ -105,7 +122,13 @@ Future<void> refreshExpertScrip(
   if (!context.mounted) return;
   final scrips = await imports.read();
   if (!context.mounted) return;
-  openExpertOpinion(context, scrips: scrips, calendar: calendar);
+  openExpertOpinion(
+    context,
+    scrips: scrips,
+    calendar: calendar,
+    personal: personal,
+    imports: imports,
+  );
 }
 
 /// Expert Opinion for the last choice. An import wins unless Default was chosen.
@@ -113,6 +136,7 @@ Future<void> reopenExpertOpinion(
   BuildContext context, {
   required ExpertImportStore imports,
   required CalendarController calendar,
+  CalendarController? personal,
 }) async {
   final prefs = await SharedPreferences.getInstance();
   final choice = prefs.getString(expertPickChoiceKey);
@@ -123,6 +147,60 @@ Future<void> reopenExpertOpinion(
     context,
     scrips: useImported ? imported : const [],
     calendar: calendar,
+    personal: personal,
+    imports: imports,
+  );
+}
+
+/// Landing page and the expert calendar use the last Expert Opinion visit.
+Future<void> addRememberedExpertToPersonal(
+  BuildContext context, {
+  required ExpertImportStore imports,
+  CalendarController? personal,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  final memory = readExpertOpinionMemory(prefs);
+  if (!context.mounted) return;
+  if (memory == null) {
+    await showExpertNotice(context, nothingChosenMessage);
+    return;
+  }
+  final choice = prefs.getString(expertPickChoiceKey);
+  final imported = await imports.read();
+  final useImported = imported.isNotEmpty && choice != expertPickChoiceDefault;
+  final ExpertScrip scrip;
+  final String label;
+  if (useImported) {
+    final labels = expertScripLabels(imported);
+    final index = labels.indexOf(memory.label);
+    if (index < 0) {
+      if (!context.mounted) return;
+      await showExpertNotice(
+        context,
+        '${memory.label} is no longer in Expert Opinion. Nothing was added.',
+      );
+      return;
+    }
+    scrip = imported[index];
+    label = labels[index];
+  } else if (memory.label != defaultExpertScripName) {
+    if (!context.mounted) return;
+    await showExpertNotice(
+      context,
+      '${memory.label} is no longer in Expert Opinion. Nothing was added.',
+    );
+    return;
+  } else {
+    scrip = await loadSampleScrip();
+    label = defaultExpertScripName;
+  }
+  if (!context.mounted) return;
+  await addSelectionToPersonalCalendar(
+    context,
+    scrip: scrip,
+    label: label,
+    included: rememberedSwitches(scrip, memory),
+    personal: personal,
   );
 }
 
@@ -131,6 +209,7 @@ Future<void> presentExpertCalendar(
   BuildContext context, {
   required ExpertImportStore imports,
   required bool fromCalendar,
+  CalendarController? personal,
 }) async {
   final calendar = context.read<CalendarController>();
   if (calendar.series.isEmpty) {
@@ -157,16 +236,10 @@ Future<void> presentExpertCalendar(
     MaterialPageRoute<void>(
       builder: (_) => ChangeNotifierProvider<CalendarController>.value(
         value: calendar,
-        child: ExpertCalendarScreen(imports: store),
+        child: ExpertCalendarScreen(imports: store, personal: personal),
       ),
     ),
   );
-}
-
-void showOnTheWay(BuildContext context) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(const SnackBar(content: Text('On the way.')));
 }
 
 /// Expert Opinion. A saved run returns here, then opens the insight screen.
@@ -174,6 +247,8 @@ void openExpertOpinion(
   BuildContext context, {
   required List<ExpertScrip> scrips,
   required CalendarController calendar,
+  CalendarController? personal,
+  ExpertImportStore? imports,
   int index = 0,
   List<bool> included = const [],
   String? strategy,
@@ -189,10 +264,32 @@ void openExpertOpinion(
   ExpertSimulationStore? store,
 }) {
   final host = context;
+  final scripStore = imports ?? ExpertImportStore();
   final screen = ExpertOpinionScreen(
     scrips: scrips,
+    showMenu: true,
+    personalCalendar: personal,
     onApply: calendar.replaceBuys,
     onRun: calendar.setExpertRun,
+    onRefreshScrip: (menuContext) => refreshExpertScrip(
+      menuContext,
+      imports: scripStore,
+      calendar: calendar,
+      personal: personal,
+    ),
+    onExpertPick: (menuContext) => reopenExpertOpinion(
+      menuContext,
+      imports: scripStore,
+      calendar: calendar,
+      personal: personal,
+    ),
+    onShowCalendar: (menuContext) => presentExpertCalendar(
+      menuContext,
+      imports: scripStore,
+      fromCalendar: false,
+      personal: personal,
+    ),
+    onResetCalendar: resetExpertCalendar,
     initialIndex: index,
     initialIncluded: included,
     initialStrategy: strategy,
@@ -207,6 +304,8 @@ void openExpertOpinion(
           commit: commit,
           scrips: scrips,
           calendar: calendar,
+          personal: personal,
+          imports: scripStore,
           prices: prices,
           clock: clock,
           store: store,
@@ -218,10 +317,18 @@ void openExpertOpinion(
       ? PageRouteBuilder<void>(
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
-          pageBuilder: (_, _, _) => screen,
+          pageBuilder: (_, _, _) => ChangeNotifierProvider<CalendarController>.value(
+        value: calendar,
+        child: screen,
+      ),
           transitionsBuilder: (_, _, _, child) => child,
         )
-      : MaterialPageRoute<void>(builder: (_) => screen);
+      : MaterialPageRoute<void>(
+          builder: (_) => ChangeNotifierProvider<CalendarController>.value(
+            value: calendar,
+            child: screen,
+          ),
+        );
   Navigator.of(host).push(route);
 }
 
@@ -230,6 +337,8 @@ Future<void> _openPerformance(
   required ExpertOpinionCommit commit,
   required List<ExpertScrip> scrips,
   required CalendarController calendar,
+  CalendarController? personal,
+  ExpertImportStore? imports,
   Future<Map<String, Map<String, double>>> Function(
     List<ExpertStock> basket,
     DateTime from,
@@ -259,6 +368,8 @@ Future<void> _openPerformance(
     host,
     scrips: scrips,
     calendar: calendar,
+    personal: personal,
+    imports: imports,
     index: commit.index,
     included: commit.included,
     strategy: commit.strategy,
@@ -323,9 +434,14 @@ Future<void> resetExpertCalendar(BuildContext context) async {
 }
 
 class ExpertCalendarScreen extends StatelessWidget {
-  const ExpertCalendarScreen({super.key, required this.imports});
+  const ExpertCalendarScreen({
+    super.key,
+    required this.imports,
+    this.personal,
+  });
 
   final ExpertImportStore imports;
+  final CalendarController? personal;
 
   @override
   Widget build(BuildContext context) {
@@ -367,18 +483,25 @@ class ExpertCalendarScreen extends StatelessWidget {
           context,
           imports: imports,
           calendar: context.read<CalendarController>(),
+          personal: personal,
         ),
         onExpertPick: () => reopenExpertOpinion(
           context,
           imports: imports,
           calendar: context.read<CalendarController>(),
+          personal: personal,
         ),
         onShowCalendar: () => presentExpertCalendar(
           context,
           imports: imports,
           fromCalendar: true,
+          personal: personal,
         ),
-        onPersonal: () => showOnTheWay(context),
+        onPersonal: () => addRememberedExpertToPersonal(
+          context,
+          imports: imports,
+          personal: personal,
+        ),
         onReset: () => resetExpertCalendar(context),
       ),
       floatingActionButton: weekend

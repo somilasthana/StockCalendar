@@ -177,6 +177,17 @@ class PortfolioBook {
     ).normalized();
   }
 
+  /// Drops one portfolio and shows My Portfolio when it is still in the list.
+  PortfolioBook remove(String id) {
+    return PortfolioBook(
+      selectedId: defaultPortfolioId,
+      portfolios: [
+        for (final portfolio in portfolios)
+          if (portfolio.id != id) portfolio,
+      ],
+    ).normalized();
+  }
+
   Map<String, dynamic> toJson() {
     final book = normalized();
     return {

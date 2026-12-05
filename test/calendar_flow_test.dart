@@ -123,7 +123,7 @@ void main() {
     expect(find.text('My Portfolio'), findsOneWidget);
     expect(
       tester
-          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save'))
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Delete'))
           .onPressed,
       isNull,
     );
@@ -151,12 +151,12 @@ void main() {
     expect(find.text('ITC Limited'), findsWidgets);
     expect(
       tester
-          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Save'))
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Delete'))
           .onPressed,
-      isNotNull,
+      isNull,
     );
 
-    await tapDay(tester, openDay.day);
+    await tester.tap(find.text('ITC Limited').first);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('ITC'), findsWidgets);
 
@@ -169,15 +169,19 @@ void main() {
     await pressSave(tester);
     expect(find.text('ITC Hotels'), findsWidgets);
 
+    final shown = Provider.of<CalendarController>(
+      tester.element(find.text('Portfolio Choice')),
+      listen: false,
+    ).selected;
     await chooseView(tester, 'Week');
-    expect(find.text(weekTitle(openDay)), findsOneWidget);
+    expect(find.text(weekTitle(shown)), findsOneWidget);
 
     await chooseView(tester, 'Day');
     expect(find.text('ITC Hotels'), findsOneWidget);
 
     await chooseView(tester, 'Year');
-    expect(find.text('${openDay.year}'), findsOneWidget);
-    final monthName = monthLong[openDay.month - 1];
+    expect(find.text('${shown.year}'), findsOneWidget);
+    final monthName = monthLong[shown.month - 1];
     await tester.scrollUntilVisible(
       find.text(monthName),
       300,

@@ -795,11 +795,11 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Reset Calendar'), findsNothing);
   });
 
-  testWidgets('add to personal calendar says it is on the way', (tester) async {
-    await _openExpertCalendar(tester);
+  testWidgets('add to personal calendar asks for a date range', (tester) async {
+    await _openExpertCalendar(tester, uid: 'ada');
     await tester.tap(find.widgetWithText(TextButton, 'Default'));
+    await _until(tester, _expertOpinionTitle);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -815,7 +815,7 @@ void main() {
     await tester.tap(find.widgetWithText(ListTile, 'Add to Personal Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('On the way.'), findsOneWidget);
+    expect(find.text('Add to Personal Portfolio'), findsOneWidget);
   });
 
   testWidgets('a chosen scrip opens expert opinion on the next visit', (
@@ -857,8 +857,16 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ChangeNotifierProvider<CalendarController>.value(
-        value: calendar,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController(prefs)..load(),
+          ),
+          ChangeNotifierProvider<AuthController>.value(
+            value: AuthController(prefs, firebaseActive: false),
+          ),
+          ChangeNotifierProvider<CalendarController>.value(value: calendar),
+        ],
         child: MaterialApp(
           home: Builder(
             builder: (context) => Scaffold(
@@ -906,7 +914,7 @@ void main() {
     expect(_expertOpinionTitle, findsOneWidget);
     expect(find.text(fixedStockInvestedAmount), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Back').hitTestable());
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(_expertOpinionTitle, findsNothing);
@@ -1076,10 +1084,17 @@ Future<void> _openExpertCalendar(
   ExpertSimulationStore? simulations,
   bool resetPrefs = true,
   bool waitForPrompt = true,
+  String? uid,
 }) async {
-  if (resetPrefs) SharedPreferences.setMockInitialValues({});
+  if (resetPrefs) {
+    SharedPreferences.setMockInitialValues({
+      if (uid != null) 'local_uid': uid,
+      if (uid != null) 'local_email': 'ada@example.com',
+    });
+  }
   final prefs = await SharedPreferences.getInstance();
   final auth = AuthController(prefs, firebaseActive: false);
+  if (uid != null) await auth.restore();
   final theme = ThemeController(prefs)..load();
   await tester.pumpWidget(
     MultiProvider(

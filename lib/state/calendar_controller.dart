@@ -42,11 +42,24 @@ class CalendarController extends ChangeNotifier {
   /// True after the personal calendar has loaded its portfolios.
   bool get usesPortfolios => _portfoliosActive;
 
+  /// Account whose portfolio book is loaded. Null for an expert calendar.
+  String? get boundUid => _boundUid;
+
+  /// The saved book, without unsaved edits on the open portfolio.
+  PortfolioBook get savedBook => _book;
+
   List<SavedPortfolio> portfolios = const [];
   String? selectedPortfolioId;
 
-  /// Adds, edits, and removes stay on screen until Save.
+  /// Kept for callers that used to merge unsaved edits. Buys are written
+  /// immediately, so this stays false.
   bool portfolioDirty = false;
+
+  /// My Portfolio is the default and cannot be removed.
+  bool get canDeletePortfolio =>
+      _portfoliosActive &&
+      selectedPortfolioId != null &&
+      selectedPortfolioId != defaultPortfolioId;
 
   String get selectedPortfolioName {
     for (final portfolio in portfolios) {
@@ -287,10 +300,7 @@ class CalendarController extends ChangeNotifier {
       createdAt: DateTime.now().toUtc(),
     );
     if (_portfoliosActive) {
-      series = [...series, item];
-      portfolioDirty = true;
-      notifyListeners();
-      return null;
+      return _persistOpenPortfolio([...series, item]);
     }
     if (_repo == null) return 'Could not save this buy.';
     try {
@@ -351,32 +361,62 @@ class CalendarController extends ChangeNotifier {
     return null;
   }
 
-  /// Writes the buys on screen into the open portfolio.
-  Future<String?> savePortfolioChanges() async {
+  /// Writes [buys] into the open portfolio and refreshes its alerts.
+  Future<String?> _persistOpenPortfolio(List<BuySeries> buys) async {
     final id = selectedPortfolioId;
     final uid = _boundUid;
     if (!_portfoliosActive || id == null || uid == null) {
       return 'Choose a portfolio.';
     }
-    final book = _book.replace(id, [...series]);
+    final book = _book.replace(id, buys);
     try {
       await _portfolioStore.write(uid, book);
     } catch (_) {
-      return 'Could not save this portfolio.';
+      return 'Could not save this buy.';
     }
     _applyBook(book);
-    notifyListeners();
     alertMessage = await _notifications.reschedule(_book.allBuys);
     notifyListeners();
     return null;
   }
 
-  /// Drops adds, edits, and removes that have not been saved.
-  void discardPortfolioChanges() {
-    if (!_portfoliosActive) return;
-    series = [..._book.selected.buys];
-    portfolioDirty = false;
+  /// Removes the open portfolio and every buy on its calendar.
+  ///
+  /// My Portfolio stays. The calendar then shows My Portfolio when it remains.
+  Future<String?> deleteSelectedPortfolio() async {
+    final id = selectedPortfolioId;
+    final uid = _boundUid;
+    if (!_portfoliosActive || id == null || uid == null) {
+      return 'Could not delete this portfolio.';
+    }
+    if (id == defaultPortfolioId) return 'My Portfolio stays on this phone.';
+    final book = _book.remove(id);
+    try {
+      await _portfolioStore.write(uid, book);
+    } catch (_) {
+      return 'Could not delete this portfolio.';
+    }
+    _applyBook(book);
+    alertMessage = await _notifications.reschedule(_book.allBuys);
     notifyListeners();
+    return null;
+  }
+
+  /// Stores [book] and shows the portfolio it selects.
+  Future<String?> commitPortfolioBook(PortfolioBook book) async {
+    final uid = _boundUid;
+    if (!_portfoliosActive || uid == null) {
+      return 'Could not save these buys.';
+    }
+    try {
+      await _portfolioStore.write(uid, book);
+    } catch (_) {
+      return 'Could not save these buys.';
+    }
+    _applyBook(book);
+    alertMessage = await _notifications.reschedule(_book.allBuys);
+    notifyListeners();
+    return null;
   }
 
   /// Loads a saved portfolio. Unsaved edits must be settled by the caller.
@@ -418,7 +458,6 @@ class CalendarController extends ChangeNotifier {
       return 'Could not save these buys.';
     }
     _applyBook(book);
-    notifyListeners();
     alertMessage = await _notifications.reschedule(_book.allBuys);
     notifyListeners();
     return null;
@@ -478,10 +517,9 @@ class CalendarController extends ChangeNotifier {
       newId: DateTime.now().microsecondsSinceEpoch.toString(),
     );
     if (_portfoliosActive) {
-      this.series = applySeriesChange(this.series, series.id, change);
-      portfolioDirty = true;
-      notifyListeners();
-      return null;
+      return _persistOpenPortfolio(
+        applySeriesChange(this.series, series.id, change),
+      );
     }
     try {
       await _repo?.apply(series.id, change);
@@ -494,9 +532,9 @@ class CalendarController extends ChangeNotifier {
   Future<void> deleteBuy(BuySeries series, DateTime day) async {
     final change = deleteFromDate(series, day);
     if (_portfoliosActive) {
-      this.series = applySeriesChange(this.series, series.id, change);
-      portfolioDirty = true;
-      notifyListeners();
+      await _persistOpenPortfolio(
+        applySeriesChange(this.series, series.id, change),
+      );
       return;
     }
     await _repo?.apply(series.id, change);

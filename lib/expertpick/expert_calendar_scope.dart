@@ -12,11 +12,14 @@ import 'memory_series_repository.dart';
 
 /// Expert calendar with its own empty buy list.
 class ExpertCalendarScope extends StatefulWidget {
-  const ExpertCalendarScope({super.key, this.simulations});
+  const ExpertCalendarScope({super.key, this.simulations, this.personal});
 
   /// Saved buys for this calendar. Tests pass a store. The phone file is used
   /// when this is omitted.
   final ExpertSimulationStore? simulations;
+
+  /// The signed-in personal calendar. A new portfolio is selected there.
+  final CalendarController? personal;
 
   @override
   State<ExpertCalendarScope> createState() => _ExpertCalendarScopeState();
@@ -62,6 +65,7 @@ class _ExpertCalendarScopeState extends State<ExpertCalendarScope> {
         context,
         imports: _imports,
         calendar: _calendar!,
+        personal: widget.personal,
       );
       return;
     }
@@ -71,6 +75,8 @@ class _ExpertCalendarScopeState extends State<ExpertCalendarScope> {
       context,
       scrips: useImported ? imported : const [],
       calendar: _calendar!,
+      personal: widget.personal,
+      imports: _imports,
     );
   }
 
@@ -88,7 +94,10 @@ class _ExpertCalendarScopeState extends State<ExpertCalendarScope> {
     }
     return ChangeNotifierProvider<CalendarController>.value(
       value: calendar,
-      child: ExpertLandingScreen(imports: _imports),
+      child: ExpertLandingScreen(
+        imports: _imports,
+        personal: widget.personal,
+      ),
     );
   }
 }
