@@ -105,6 +105,37 @@ void main() {
     expect(find.text('2026'), findsOneWidget);
   });
 
+  testWidgets('an investment date after today is kept', (tester) async {
+    DateTime? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              picked = await showInvestmentDateDialog(
+                context,
+                today: DateTime(2026, 12, 6),
+              );
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButton<int>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(picked, DateTime(2026, 12, 6).add(const Duration(days: 1)));
+    expect(find.text('The investment date is after today.'), findsNothing);
+  });
+
   testWidgets('the personal calendar marks a lump sum with a rupee', (
     tester,
   ) async {

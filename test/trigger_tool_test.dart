@@ -247,15 +247,22 @@ void main() {
         .element(find.text('Dark theme'))
         .read<ThemeController>();
     expect(theme.mode, ThemeMode.dark);
+    expect(find.text('Personal Portfolio'), findsOneWidget);
+    expect(find.text('Expert Pick'), findsOneWidget);
     expect(find.text('Add/See Triggers'), findsOneWidget);
     expect(find.text('Import Trigger'), findsOneWidget);
     expect(find.text('Export Trigger'), findsOneWidget);
     expect(find.text('Show Calendar'), findsOneWidget);
-    expect(find.text('Reset Calendar'), findsOneWidget);
     final drawerScroll = find.descendant(
       of: find.byType(Drawer),
       matching: find.byType(Scrollable),
     );
+    await tester.scrollUntilVisible(
+      find.text('Reset Calendar'),
+      80,
+      scrollable: drawerScroll,
+    );
+    expect(find.text('Reset Calendar'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Add to Personal Calendar'),
       80,

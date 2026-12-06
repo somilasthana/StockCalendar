@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../expertpick/expert_calendar_scope.dart';
 import '../screens/account_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/ledger_screen.dart';
 import '../state/calendar_controller.dart';
 import '../state/theme_controller.dart';
+import '../triggertool/trigger_landing_screen.dart';
 
 class SideMenu extends StatelessWidget {
   const SideMenu({
@@ -15,6 +17,7 @@ class SideMenu extends StatelessWidget {
     required this.onExport,
     required this.onReset,
     this.onSelectView,
+    this.showReset = false,
   });
 
   final String email;
@@ -24,6 +27,9 @@ class SideMenu extends StatelessWidget {
 
   /// Set on the landing page, where choosing a view also opens the calendar.
   final void Function(CalendarView view)? onSelectView;
+
+  /// Reset stays implemented and out of the menu.
+  final bool showReset;
 
   @override
   Widget build(BuildContext context) {
@@ -59,36 +65,24 @@ class SideMenu extends StatelessWidget {
               onChanged: theme.setDark,
             ),
             const Divider(),
-            _item(
+            _action(
               context,
-              calendar,
-              CalendarView.year,
-              Icons.calendar_view_month,
-              'Year',
-              scheme,
+              Icons.workspace_premium_outlined,
+              'Expert Pick',
+              () => _openExpert(context),
+            ),
+            _action(
+              context,
+              Icons.bolt,
+              'Auto Trigger',
+              () => _openTrigger(context),
             ),
             _item(
               context,
               calendar,
               CalendarView.month,
               Icons.calendar_month,
-              'Month',
-              scheme,
-            ),
-            _item(
-              context,
-              calendar,
-              CalendarView.week,
-              Icons.view_week,
-              'Week',
-              scheme,
-            ),
-            _item(
-              context,
-              calendar,
-              CalendarView.day,
-              Icons.view_day,
-              'Day',
+              'Portfolio View',
               scheme,
             ),
             Padding(
@@ -153,20 +147,24 @@ class SideMenu extends StatelessWidget {
                 },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
+            if (showReset)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
                 ),
-                leading: const Icon(Icons.restart_alt),
-                title: const Text('Reset Calendar'),
-                onTap: () {
-                  Navigator.pop(context);
-                  onReset();
-                },
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  leading: const Icon(Icons.restart_alt),
+                  title: const Text('Reset Calendar'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    onReset();
+                  },
+                ),
               ),
-            ),
             const Divider(),
             ListTile(
               leading: CircleAvatar(
@@ -186,6 +184,49 @@ class SideMenu extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _openExpert(BuildContext context) {
+    final personal = context.read<CalendarController>();
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/expert-calendar'),
+        builder: (_) => ExpertCalendarScope(
+          personal: personal,
+          landingOnly: true,
+        ),
+      ),
+    );
+  }
+
+  void _openTrigger(BuildContext context) {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/trigger-tool'),
+        builder: (_) => const TriggerLandingScreen(),
+      ),
+    );
+  }
+
+  Widget _action(
+    BuildContext context,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        leading: Icon(icon),
+        title: Text(label),
+        onTap: onTap,
       ),
     );
   }

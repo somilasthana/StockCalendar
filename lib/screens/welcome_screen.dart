@@ -52,6 +52,7 @@ class HomeScreen extends StatelessWidget {
               settings: const RouteSettings(name: '/expert-calendar'),
               builder: (_) => ExpertCalendarScope(
                 personal: context.read<CalendarController>(),
+                landingOnly: true,
               ),
             ),
           );

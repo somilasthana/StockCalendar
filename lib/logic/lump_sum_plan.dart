@@ -105,6 +105,46 @@ LumpSumPlan planLumpSum({
   );
 }
 
+/// One buy per stock on [selected], before a closing price exists.
+///
+/// The share count stays at 1. Days after today stay off the dashboard,
+/// and the personal calendar shows every stock on the chosen date.
+List<BuySeries> scheduleLumpSum({
+  required String title,
+  required List<PlanStock> basket,
+  required int amount,
+  required DateTime selected,
+  required DateTime createdAt,
+}) {
+  if (basket.isEmpty || amount < 1) return const [];
+  final stamped = createdAt.toUtc();
+  final day = dateOnly(selected);
+  final name = title.trim().isEmpty ? 'Default Scrip' : title.trim();
+  final note = 'Lump sum of Rs $amount from Expert Scrip $name';
+  final buys = <BuySeries>[];
+  for (final stock in basket) {
+    final symbol = normalizeSymbol(stock.code);
+    if (symbol.isEmpty) continue;
+    final stockName = stock.name.trim().isEmpty ? symbol : stock.name.trim();
+    buys.add(
+      BuySeries(
+        id: '${stamped.microsecondsSinceEpoch}_${buys.length}',
+        stockName: stockName,
+        symbol: stock.code,
+        notes: note,
+        numberOfShares: 1,
+        anchorDate: day,
+        frequency: RepeatFrequency.none,
+        interval: 1,
+        endType: RepeatEnd.forever,
+        createdAt: stamped,
+        lumpSum: true,
+      ),
+    );
+  }
+  return buys;
+}
+
 String describeLumpSum(LumpSumPlan plan) {
   if (plan.buys.isEmpty) {
     final dropped = _unfetchedSentence(plan.unfetched);

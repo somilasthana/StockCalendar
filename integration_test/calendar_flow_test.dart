@@ -60,7 +60,7 @@ void main() {
     await waitFor(tester, find.text('for InvestorsZ'));
     await tester.tap(find.byTooltip('Menu'));
     await tester.pump(const Duration(milliseconds: 500));
-    await tapText(tester, 'Month');
+    await tapText(tester, 'Portfolio View');
     await waitFor(tester, find.text(monthTitle(dateOnly(DateTime.now()))));
 
     final today = dateOnly(DateTime.now());
@@ -84,16 +84,6 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'ITC Hotels');
     await tapText(tester, 'Save');
     await waitFor(tester, find.text('ITC Hotels'));
-
-    await openMenu(tester);
-    await tapText(tester, 'Week');
-    await waitFor(tester, find.text(weekTitle(openDay)));
-    await openMenu(tester);
-    await tapText(tester, 'Day');
-    await waitFor(tester, find.text('ITC Hotels'));
-    await openMenu(tester);
-    await tapText(tester, 'Year');
-    await waitFor(tester, find.text('${openDay.year}'));
 
     await openMenu(tester);
     await tapText(tester, 'Stock Calendar AI');

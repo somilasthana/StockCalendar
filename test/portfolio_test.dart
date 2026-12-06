@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_calendar/models/buy_series.dart';
+import 'package:stock_calendar/models/expert_run.dart';
 import 'package:stock_calendar/models/saved_portfolio.dart';
 import 'package:stock_calendar/services/notification_service.dart';
 import 'package:stock_calendar/state/calendar_controller.dart';
@@ -162,6 +163,51 @@ void main() {
       'My Portfolio',
       'Growth',
     ]);
+  });
+
+  test('a lump sum portfolio opens on its investment date', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final calendar = await _open(prefs);
+    final added = calendar.savedBook.add(
+      SavedPortfolio(
+        id: 'p1',
+        name: 'Roadmap',
+        strategy: lumpSumAmountPerStock,
+        buys: [
+          BuySeries(
+            id: 'a',
+            stockName: 'Alpha',
+            symbol: 'AAA',
+            notes: '',
+            anchorDate: DateTime(2026, 12, 7),
+            frequency: RepeatFrequency.none,
+            interval: 1,
+            endType: RepeatEnd.forever,
+            createdAt: DateTime.utc(2026, 12, 6),
+            lumpSum: true,
+          ),
+        ],
+      ),
+    );
+    final restored = PortfolioBook.fromJson(added.toJson());
+    expect(restored.portfolios.last.strategy, lumpSumAmountPerStock);
+
+    expect(await calendar.commitPortfolioBook(added), isNull);
+    expect(calendar.selected, DateTime(2026, 12, 7));
+    expect(
+      allocationStrategyCaption(calendar.selectedAllocationStrategy),
+      lumpSumInvestedCaption,
+    );
+
+    await calendar.selectPortfolio(defaultPortfolioId);
+    calendar.select(DateTime(2026, 1, 1));
+    await calendar.selectPortfolio('p1');
+    expect(calendar.selected, DateTime(2026, 12, 7));
+    expect(
+      allocationStrategyCaption(calendar.selectedAllocationStrategy),
+      lumpSumInvestedCaption,
+    );
   });
 
   testWidgets('import dialog filters names and confirms a replacement', (

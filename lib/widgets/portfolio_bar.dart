@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/expert_run.dart';
 import '../state/calendar_controller.dart';
 
 Future<void> showPortfolioNotice(
@@ -62,6 +63,9 @@ class PortfolioBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final calendar = context.watch<CalendarController>();
     if (!calendar.usesPortfolios) return const SizedBox.shrink();
+    final caption = allocationStrategyCaption(
+      calendar.selectedAllocationStrategy,
+    );
     final dark = Theme.of(context).brightness == Brightness.dark;
     final iconColor = dark ? const Color(0xFF7EE0D6) : const Color(0xFF149A94);
     final line = dark ? const Color(0xFF3C4043) : const Color(0xFFE4E7EB);
@@ -144,6 +148,17 @@ class PortfolioBar extends StatelessWidget {
               ),
             ],
           ),
+          if (caption != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              caption,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                height: 1.2,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );

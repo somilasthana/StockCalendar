@@ -37,7 +37,9 @@ class WeekView extends StatelessWidget {
             for (var index = 0; index < 7; index++)
               Expanded(
                 child: InkWell(
-                  onTap: isWeekend(days[index]) ? null : () => onDay(days[index]),
+                  onTap: _weekendClosed(series, days[index], markLumpSum)
+                      ? null
+                      : () => onDay(days[index]),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Column(
@@ -78,10 +80,10 @@ class WeekView extends StatelessWidget {
                       color: isWeekend(day) ? colors.closed : null,
                       border: Border(left: BorderSide(color: colors.gridLine)),
                     ),
-                    child: isWeekend(day)
+                    child: _weekendClosed(series, day, markLumpSum)
                         ? const SizedBox.expand()
                         : _WeekColumn(
-                            buys: buysOn(series, day),
+                            buys: _buysForDay(series, day, markLumpSum),
                             onOpen: () => onDay(day),
                             markLumpSum: markLumpSum,
                           ),
@@ -93,6 +95,22 @@ class WeekView extends StatelessWidget {
       ],
     );
   }
+}
+
+bool _weekendClosed(List<BuySeries> series, DateTime day, bool markLumpSum) {
+  if (!isWeekend(day)) return false;
+  if (!markLumpSum) return true;
+  return buysOn(series, day).every((buy) => !buy.series.lumpSum);
+}
+
+List<DayBuy> _buysForDay(
+  List<BuySeries> series,
+  DateTime day,
+  bool markLumpSum,
+) {
+  final listed = buysOn(series, day);
+  if (!isWeekend(day) || !markLumpSum) return listed;
+  return [for (final buy in listed) if (buy.series.lumpSum) buy];
 }
 
 class _WeekColumn extends StatelessWidget {

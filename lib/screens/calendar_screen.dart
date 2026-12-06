@@ -251,10 +251,10 @@ class _CalendarScreenState extends State<CalendarScreen>
   }
 
   void _openDay(BuildContext context, DateTime day) {
-    if (isWeekend(day)) return;
     final calendar = context.read<CalendarController>();
-    calendar.select(day);
     final buys = buysOn(calendar.series, day);
+    if (isWeekend(day) && buys.every((buy) => !buy.series.lumpSum)) return;
+    calendar.select(day);
     if (buys.isEmpty) {
       showBuySheet(context, day: day);
     } else {

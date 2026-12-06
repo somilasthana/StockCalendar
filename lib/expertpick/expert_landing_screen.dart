@@ -15,7 +15,7 @@ const _teal = Color(0xFF2BBFB8);
 const _tealDeep = Color(0xFF149A94);
 const _mint = Color(0xFFF3F7F6);
 
-/// The screen behind the first expert-scrip dialog.
+/// First screen of Expert Pick Calendar.
 class ExpertLandingScreen extends StatelessWidget {
   const ExpertLandingScreen({
     super.key,
@@ -63,13 +63,31 @@ class ExpertLandingScreen extends StatelessWidget {
               context,
               imports: imports,
               personal: personal,
+              expert: context.read<CalendarController>(),
+            ),
+            onAddToPersonal: (host) => addRememberedExpertToPersonal(
+              host,
+              imports: imports,
+              personal: personal,
+              expert: context.read<CalendarController>(),
             ),
             onReset: () => resetExpertCalendar(context),
           ),
-          body: const Stack(
+          body: Stack(
             children: [
-              Positioned.fill(child: CustomPaint(painter: _LandingPainter())),
-              SafeArea(child: _LandingBody()),
+              const Positioned.fill(
+                child: CustomPaint(painter: _LandingPainter()),
+              ),
+              SafeArea(
+                child: _LandingBody(
+                  onListen: () => reopenExpertOpinion(
+                    context,
+                    imports: imports,
+                    calendar: context.read<CalendarController>(),
+                    personal: personal,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -79,7 +97,9 @@ class ExpertLandingScreen extends StatelessWidget {
 }
 
 class _LandingBody extends StatelessWidget {
-  const _LandingBody();
+  const _LandingBody({required this.onListen});
+
+  final VoidCallback onListen;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +135,8 @@ class _LandingBody extends StatelessWidget {
                     style: TextStyle(color: _muted, fontSize: 15, height: 1.45),
                   ),
                   const SizedBox(height: 28),
+                  _ListenButton(onPressed: onListen),
+                  const SizedBox(height: 28),
                   const _Motif(),
                 ],
               ),
@@ -122,6 +144,33 @@ class _LandingBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ListenButton extends StatelessWidget {
+  const _ListenButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: _tealDeep,
+          foregroundColor: Colors.white,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        onPressed: onPressed,
+        child: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('Listen to Investment Advisor'),
+        ),
+      ),
     );
   }
 }

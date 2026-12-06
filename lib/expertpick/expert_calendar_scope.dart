@@ -12,7 +12,12 @@ import 'memory_series_repository.dart';
 
 /// Expert calendar with its own empty buy list.
 class ExpertCalendarScope extends StatefulWidget {
-  const ExpertCalendarScope({super.key, this.simulations, this.personal});
+  const ExpertCalendarScope({
+    super.key,
+    this.simulations,
+    this.personal,
+    this.landingOnly = false,
+  });
 
   /// Saved buys for this calendar. Tests pass a store. The phone file is used
   /// when this is omitted.
@@ -20,6 +25,9 @@ class ExpertCalendarScope extends StatefulWidget {
 
   /// The signed-in personal calendar. A new portfolio is selected there.
   final CalendarController? personal;
+
+  /// Shows Portfolio Exploration and leaves the scrip chooser and opinion closed.
+  final bool landingOnly;
 
   @override
   State<ExpertCalendarScope> createState() => _ExpertCalendarScopeState();
@@ -59,6 +67,7 @@ class _ExpertCalendarScopeState extends State<ExpertCalendarScope> {
       _calendar!.expertRun = null;
     }
     if (!mounted) return;
+    if (widget.landingOnly) return;
     final chosen = choice != null || imported.isNotEmpty || saved.isNotEmpty;
     if (!chosen) {
       await offerFirstExpertScrip(

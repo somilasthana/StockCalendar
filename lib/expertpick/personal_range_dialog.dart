@@ -248,12 +248,6 @@ class _InvestmentDateDialogState extends State<_InvestmentDateDialog> {
 
   void _add() {
     _date.clampDay();
-    if (_date.date.isAfter(widget.today)) {
-      setState(() {
-        _error = 'The investment date is after today.';
-      });
-      return;
-    }
     Navigator.pop(context, _date.date);
   }
 

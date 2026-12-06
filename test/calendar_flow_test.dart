@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stock_calendar/app.dart';
+import 'package:stock_calendar/expertpick/expert_landing_screen.dart';
 import 'package:stock_calendar/logic/dates.dart';
 import 'package:stock_calendar/screens/personal_landing_screen.dart';
+import 'package:stock_calendar/triggertool/trigger_landing_screen.dart';
 import 'package:stock_calendar/services/notification_service.dart';
 import 'package:stock_calendar/state/auth_controller.dart';
 import 'package:stock_calendar/state/calendar_controller.dart';
@@ -37,20 +39,6 @@ Future<void> pressSave(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-Future<void> chooseView(WidgetTester tester, String label) async {
-  tester
-      .state<NavigatorState>(find.byType(Navigator).first)
-      .popUntil((route) => route.settings.name == '/calendar' || route.isFirst);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 200));
-  tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  tester.widget<ListTile>(find.widgetWithText(ListTile, label)).onTap!.call();
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 300));
-}
-
 Future<void> enterCalendar(WidgetTester tester) async {
   final start = find.text("Let's Get Started");
   await tester.ensureVisible(start);
@@ -65,7 +53,10 @@ Future<void> enterCalendar(WidgetTester tester) async {
   tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
-  tester.widget<ListTile>(find.widgetWithText(ListTile, 'Month')).onTap!.call();
+  tester
+      .widget<ListTile>(find.widgetWithText(ListTile, 'Portfolio View'))
+      .onTap!
+      .call();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
 }
@@ -169,17 +160,25 @@ void main() {
     await pressSave(tester);
     expect(find.text('ITC Hotels'), findsWidgets);
 
-    final shown = Provider.of<CalendarController>(
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .popUntil((route) => route.settings.name == '/calendar' || route.isFirst);
+    await tester.pumpAndSettle();
+    final calendar = Provider.of<CalendarController>(
       tester.element(find.text('Portfolio Choice')),
       listen: false,
-    ).selected;
-    await chooseView(tester, 'Week');
+    );
+    final shown = calendar.selected;
+    calendar.show(CalendarView.week);
+    await tester.pump();
     expect(find.text(weekTitle(shown)), findsOneWidget);
 
-    await chooseView(tester, 'Day');
+    calendar.show(CalendarView.day);
+    await tester.pump();
     expect(find.text('ITC Hotels'), findsOneWidget);
 
-    await chooseView(tester, 'Year');
+    calendar.show(CalendarView.year);
+    await tester.pump();
     expect(find.text('${shown.year}'), findsOneWidget);
     final monthName = monthLong[shown.month - 1];
     await tester.scrollUntilVisible(
@@ -253,7 +252,15 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: landing, matching: find.byIcon(Icons.bolt)),
+      find.descendant(
+        of: landing,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Icon &&
+              widget.icon == Icons.bolt &&
+              widget.size == 28,
+        ),
+      ),
       findsNothing,
     );
     expect(
@@ -272,6 +279,227 @@ void main() {
     expect(find.text(monthTitle(dateOnly(DateTime.now()))), findsOneWidget);
     expect(find.text('Portfolio Choice'), findsOneWidget);
     expect(find.text('My Portfolio'), findsOneWidget);
+  });
+
+  testWidgets('personal menu opens expert and trigger landing pages', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await register(tester);
+    final start = find.text("Let's Get Started");
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Personal Stock Calendar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.widgetWithText(ListTile, 'Expert Pick'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Auto Trigger'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Portfolio View'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Import'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Export'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Dashboard'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Retro'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Month'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Week'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Day'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Year'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Reset Calendar'), findsNothing);
+
+    final expert = tester.getCenter(
+      find.widgetWithText(ListTile, 'Expert Pick'),
+    );
+    final trigger = tester.getCenter(
+      find.widgetWithText(ListTile, 'Auto Trigger'),
+    );
+    final portfolio = tester.getCenter(
+      find.widgetWithText(ListTile, 'Portfolio View'),
+    );
+    expect(expert.dy, lessThan(trigger.dy));
+    expect(trigger.dy, lessThan(portfolio.dy));
+
+    await tester.tap(find.widgetWithText(ListTile, 'Expert Pick'));
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Portfolio Exploration'), findsOneWidget);
+    expect(find.text('by Experts'), findsOneWidget);
+    expect(
+      find.text(
+        'Do you want to import a scrip from gdrive or use default one?',
+      ),
+      findsNothing,
+    );
+    expect(find.text('No Expert Scrip Added to Calendar'), findsNothing);
+
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    tester
+        .state<ScaffoldState>(
+          find.descendant(
+            of: find.byType(PersonalLandingScreen),
+            matching: find.byType(Scaffold),
+          ),
+        )
+        .openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester
+        .widget<ListTile>(find.widgetWithText(ListTile, 'Auto Trigger'))
+        .onTap!
+        .call();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('for Investors'), findsOneWidget);
+    expect(
+      find.text(
+        'This tool assists in adding buy trigger at certain conditions that can be met in future.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('expert and trigger menus open the other landing pages', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await register(tester);
+    final start = find.text("Let's Get Started");
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Personal Stock Calendar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester
+        .widget<ListTile>(find.widgetWithText(ListTile, 'Expert Pick'))
+        .onTap!
+        .call();
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    Finder inScreen(Type screen, String label) {
+      return find.descendant(
+        of: find.byType(screen),
+        matching: find.widgetWithText(ListTile, label),
+      );
+    }
+
+    final expert = find.byType(ExpertLandingScreen);
+    tester
+        .state<ScaffoldState>(
+          find.descendant(of: expert, matching: find.byType(Scaffold)),
+        )
+        .openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(inScreen(ExpertLandingScreen, 'Personal Portfolio'), findsOneWidget);
+    expect(inScreen(ExpertLandingScreen, 'Auto Trigger'), findsOneWidget);
+    expect(inScreen(ExpertLandingScreen, 'Refresh Scrip'), findsOneWidget);
+    expect(inScreen(ExpertLandingScreen, 'Expert Pick'), findsOneWidget);
+    expect(inScreen(ExpertLandingScreen, 'Show Calendar'), findsOneWidget);
+    final personal = tester.getCenter(
+      inScreen(ExpertLandingScreen, 'Personal Portfolio'),
+    );
+    final trigger = tester.getCenter(
+      inScreen(ExpertLandingScreen, 'Auto Trigger'),
+    );
+    final refresh = tester.getCenter(
+      inScreen(ExpertLandingScreen, 'Refresh Scrip'),
+    );
+    final dark = tester.getCenter(
+      find.descendant(of: expert, matching: find.text('Dark theme')),
+    );
+    expect(dark.dy, lessThan(personal.dy));
+    expect(personal.dy, lessThan(trigger.dy));
+    expect(trigger.dy, lessThan(refresh.dy));
+
+    tester
+        .widget<ListTile>(inScreen(ExpertLandingScreen, 'Personal Portfolio'))
+        .onTap!
+        .call();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('for InvestorsZ').hitTestable(), findsOneWidget);
+
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    tester
+        .state<ScaffoldState>(
+          find.descendant(of: expert, matching: find.byType(Scaffold)),
+        )
+        .openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester
+        .widget<ListTile>(inScreen(ExpertLandingScreen, 'Auto Trigger'))
+        .onTap!
+        .call();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('for Investors').hitTestable(), findsOneWidget);
+
+    final triggerScreen = find.byType(TriggerLandingScreen);
+    tester
+        .state<ScaffoldState>(
+          find.descendant(of: triggerScreen, matching: find.byType(Scaffold)),
+        )
+        .openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      inScreen(TriggerLandingScreen, 'Personal Portfolio'),
+      findsOneWidget,
+    );
+    expect(inScreen(TriggerLandingScreen, 'Expert Pick'), findsOneWidget);
+    expect(inScreen(TriggerLandingScreen, 'Add/See Triggers'), findsOneWidget);
+    final portfolio = tester.getCenter(
+      inScreen(TriggerLandingScreen, 'Personal Portfolio'),
+    );
+    final expertPick = tester.getCenter(
+      inScreen(TriggerLandingScreen, 'Expert Pick'),
+    );
+    final triggers = tester.getCenter(
+      inScreen(TriggerLandingScreen, 'Add/See Triggers'),
+    );
+    expect(portfolio.dy, lessThan(expertPick.dy));
+    expect(expertPick.dy, lessThan(triggers.dy));
+
+    tester
+        .widget<ListTile>(inScreen(TriggerLandingScreen, 'Expert Pick'))
+        .onTap!
+        .call();
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 40 &&
+          find.text('Portfolio Exploration').hitTestable().evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Portfolio Exploration').hitTestable(), findsOneWidget);
+    expect(find.text('by Experts').hitTestable(), findsOneWidget);
+    expect(
+      find.text(
+        'Do you want to import a scrip from gdrive or use default one?',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('home control returns to the tool cards', (tester) async {

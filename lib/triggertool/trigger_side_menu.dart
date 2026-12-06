@@ -95,6 +95,18 @@ class TriggerSideMenu extends StatelessWidget {
                     onChanged: theme.setDark,
                   ),
                   const Divider(),
+                  _link(
+                    context,
+                    Icons.savings_outlined,
+                    'Personal Portfolio',
+                    '/personal',
+                  ),
+                  _link(
+                    context,
+                    Icons.workspace_premium_outlined,
+                    'Expert Pick',
+                    '/expert-calendar',
+                  ),
                   if (calendar != null) ...[
                     _view(
                       context,
@@ -191,6 +203,27 @@ class TriggerSideMenu extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _link(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String route,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        leading: Icon(icon),
+        title: Text(label),
+        onTap: () {
+          final navigator = Navigator.of(context);
+          navigator.pop();
+          navigator.pushNamed(route);
+        },
       ),
     );
   }

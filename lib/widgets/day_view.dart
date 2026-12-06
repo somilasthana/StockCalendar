@@ -27,7 +27,12 @@ class DayView extends StatelessWidget {
     final colors = calendarColors(context);
     final day = dateOnly(selected);
     final weekend = isWeekend(day);
-    final buys = weekend ? const <DayBuy>[] : buysOn(series, day);
+    final listed = buysOn(series, day);
+    final buys = weekend
+        ? (markLumpSum
+              ? [for (final buy in listed) if (buy.series.lumpSum) buy]
+              : const <DayBuy>[])
+        : listed;
     final titleColor = weekend ? colors.weekend : Theme.of(context).colorScheme.onSurface;
 
     return ListView(
@@ -48,7 +53,7 @@ class DayView extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Divider(color: colors.gridLine),
-        if (weekend)
+        if (weekend && buys.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 48),
             child: Column(

@@ -6,6 +6,7 @@ import '../logic/recurrence.dart';
 import '../state/calendar_controller.dart';
 import '../theme/calendar_theme.dart';
 import 'buy_sheet.dart';
+import 'calendar_bits.dart';
 
 Future<void> showDayList(BuildContext context, {required DateTime day}) {
   final calendar = context.read<CalendarController>();
@@ -72,11 +73,16 @@ class DayListSheet extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final buy = buys[index];
                       return ListTile(
-                        leading: Container(
-                          width: 4,
-                          height: 36,
-                          color: colors.today,
-                        ),
+                        leading: buy.series.lumpSum
+                            ? const Icon(
+                                Icons.currency_rupee,
+                                color: lumpSumAccent,
+                              )
+                            : Container(
+                                width: 4,
+                                height: 36,
+                                color: colors.today,
+                              ),
                         title: Text(buy.series.stockName),
                         subtitle: Text(
                           buy.series.notes.isEmpty

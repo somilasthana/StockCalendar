@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../screens/account_screen.dart';
 import '../screens/dashboard_screen.dart';
-import '../screens/ledger_screen.dart';
 import '../state/calendar_controller.dart';
 import '../state/theme_controller.dart';
 
@@ -16,6 +15,7 @@ class ExpertSideMenu extends StatelessWidget {
     required this.onShowCalendar,
     required this.onPersonal,
     required this.onReset,
+    this.onAddToPersonal,
     this.calendarViews = false,
     this.showReset = false,
   });
@@ -26,6 +26,9 @@ class ExpertSideMenu extends StatelessWidget {
   final VoidCallback onShowCalendar;
   final VoidCallback onPersonal;
   final VoidCallback onReset;
+
+  /// Adds the open expert run when the reader leaves the performance screen.
+  final Future<void> Function(BuildContext context)? onAddToPersonal;
   final bool calendarViews;
 
   /// Reset stays implemented and out of the menu until a later phase.
@@ -65,6 +68,13 @@ class ExpertSideMenu extends StatelessWidget {
               onChanged: theme.setDark,
             ),
             const Divider(),
+            _link(
+              context,
+              Icons.savings_outlined,
+              'Personal Portfolio',
+              '/personal',
+            ),
+            _link(context, Icons.bolt, 'Auto Trigger', '/trigger-tool'),
             if (calendarViews) ...[
               _item(
                 context,
@@ -91,10 +101,13 @@ class ExpertSideMenu extends StatelessWidget {
               onExpertPick,
             ),
             _action(context, Icons.insights_outlined, 'Dashboard', () {
-              _open(context, const DashboardScreen(expert: true));
-            }),
-            _action(context, Icons.history, 'Retro', () {
-              _open(context, const LedgerScreen());
+              _open(
+                context,
+                DashboardScreen(
+                  expert: true,
+                  onAddToPersonal: onAddToPersonal,
+                ),
+              );
             }),
             _action(
               context,
@@ -133,6 +146,27 @@ class ExpertSideMenu extends StatelessWidget {
     );
   }
 
+  Widget _link(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String route,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        leading: Icon(icon),
+        title: Text(label),
+        onTap: () {
+          final navigator = Navigator.of(context);
+          navigator.pop();
+          navigator.pushNamed(route);
+        },
+      ),
+    );
+  }
+
   void _open(BuildContext context, Widget screen) {
     final calendar = context.read<CalendarController>();
     Navigator.pop(context);
@@ -160,7 +194,7 @@ class ExpertSideMenu extends StatelessWidget {
         leading: Icon(icon),
         title: Text(label),
         onTap: () {
-          if (label == 'Dashboard' || label == 'Retro') {
+          if (label == 'Dashboard') {
             onTap();
             return;
           }

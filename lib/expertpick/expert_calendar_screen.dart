@@ -157,6 +157,9 @@ Future<void> addRememberedExpertToPersonal(
   BuildContext context, {
   required ExpertImportStore imports,
   CalendarController? personal,
+  CalendarController? expert,
+  String? strategy,
+  String? amountLabel,
 }) async {
   final prefs = await SharedPreferences.getInstance();
   final memory = readExpertOpinionMemory(prefs);
@@ -195,12 +198,15 @@ Future<void> addRememberedExpertToPersonal(
     label = defaultExpertScripName;
   }
   if (!context.mounted) return;
+  final run = expert?.expertRun;
   await addSelectionToPersonalCalendar(
     context,
     scrip: scrip,
     label: label,
     included: rememberedSwitches(scrip, memory),
     personal: personal,
+    strategy: strategy ?? run?.strategy,
+    amountLabel: amountLabel ?? (run == null ? null : '${run.amount}'),
   );
 }
 
@@ -383,7 +389,17 @@ Future<void> _openPerformance(
     MaterialPageRoute<void>(
       builder: (_) => ChangeNotifierProvider<CalendarController>.value(
         value: calendar,
-        child: const DashboardScreen(expert: true),
+        child: DashboardScreen(
+          expert: true,
+          onAddToPersonal: (host) => addRememberedExpertToPersonal(
+            host,
+            imports: imports ?? ExpertImportStore(),
+            personal: personal,
+            expert: calendar,
+            strategy: commit.strategy,
+            amountLabel: commit.amount,
+          ),
+        ),
       ),
     ),
   );
@@ -501,6 +517,13 @@ class ExpertCalendarScreen extends StatelessWidget {
           context,
           imports: imports,
           personal: personal,
+          expert: context.read<CalendarController>(),
+        ),
+        onAddToPersonal: (host) => addRememberedExpertToPersonal(
+          host,
+          imports: imports,
+          personal: personal,
+          expert: context.read<CalendarController>(),
         ),
         onReset: () => resetExpertCalendar(context),
       ),

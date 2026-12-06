@@ -149,25 +149,19 @@ void main() {
     expect(find.text('Auto Trigger Tool'), findsOneWidget);
     await tester.ensureVisible(find.text('Expert Pick Calendar'));
     await tester.tap(find.text('Expert Pick Calendar'));
-    await _until(tester, find.text('No Expert Scrip Added to Calendar'));
-    expect(find.text('Portfolio Exploration'), findsOneWidget);
+    await _until(tester, find.text('Portfolio Exploration'));
     expect(find.text('by Experts'), findsOneWidget);
+    expect(find.text('Listen to Investment Advisor'), findsOneWidget);
+    expect(find.text('No Expert Scrip Added to Calendar'), findsNothing);
     expect(
       find.text(
         'Do you want to import a scrip from gdrive or use default one?',
       ),
-      findsOneWidget,
-    );
-    expect(find.widgetWithText(TextButton, 'Import'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Default'), findsOneWidget);
-    expect(
-      tester.getCenter(find.widgetWithText(TextButton, 'Import')).dx,
-      lessThan(tester.getCenter(find.widgetWithText(TextButton, 'Default')).dx),
+      findsNothing,
     );
 
-    await tester.tap(find.widgetWithText(TextButton, 'Default'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Listen to Investment Advisor'));
+    await _until(tester, _expertOpinionTitle);
 
     final title = find.byWidgetPredicate(
       (widget) =>
@@ -245,6 +239,14 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Expert Pick'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Refresh Scrip'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Show Calendar'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Add to Personal Calendar'),
+      80,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
     expect(
       find.widgetWithText(ListTile, 'Add to Personal Calendar'),
       findsOneWidget,
@@ -252,7 +254,9 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Export'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Month'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Reset Calendar'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Retro'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Import'), findsNothing);
+    await tester.ensureVisible(find.widgetWithText(ListTile, 'Expert Pick'));
     await tester.tap(find.widgetWithText(ListTile, 'Expert Pick'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -793,6 +797,7 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Week'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Day'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Reset Calendar'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Retro'), findsNothing);
   });
 
   testWidgets('add to personal calendar asks for a date range', (tester) async {
@@ -812,6 +817,14 @@ void main() {
         .openDrawer();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.scrollUntilVisible(
+      find.text('Add to Personal Calendar'),
+      80,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(find.widgetWithText(ListTile, 'Add to Personal Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -908,6 +921,10 @@ void main() {
 
     expect(find.text('Expert Scrip Portfolio Insight'), findsOneWidget);
     await tester.tap(find.byTooltip('Back').hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('What do you want to next ?'), findsOneWidget);
+    await tester.tap(find.text('Take me back to Investment Advisor Opinions'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Expert Scrip Portfolio Insight'), findsNothing);

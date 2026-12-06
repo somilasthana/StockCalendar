@@ -65,6 +65,7 @@ Future<void> addSelectionToPersonalCalendar(
       personal: personal,
       uid: uid,
       amountLabel: amountLabel,
+      strategy: strategy,
       prices: prices,
       clock: clock,
     );
@@ -140,6 +141,7 @@ Future<void> addSelectionToPersonalCalendar(
     name: match?.name ?? label,
     id: match?.id,
     buys: buys,
+    strategy: strategy,
   );
   final error = await _writeBook(
     prefs: prefs,
@@ -163,6 +165,7 @@ Future<void> _addLumpSum(
   required CalendarController? personal,
   required String uid,
   required String? amountLabel,
+  required String? strategy,
   required Future<Map<String, Map<String, double>>> Function(
     List<ExpertStock> basket,
     DateTime from,
@@ -184,6 +187,32 @@ Future<void> _addLumpSum(
   final today = indiaDate(now().toUtc());
   final selected = await showInvestmentDateDialog(context, today: today);
   if (selected == null || !context.mounted) return;
+  if (selected.isAfter(today)) {
+    final planned = scheduleLumpSum(
+      title: scrip.title,
+      basket: [
+        for (final stock in stocks)
+          PlanStock(name: stock.name, code: stock.code),
+      ],
+      amount: amount,
+      selected: selected,
+      createdAt: now().toUtc(),
+    );
+    if (planned.isEmpty) {
+      await _tell(context, 'Turn on at least one stock. Nothing was added.');
+      return;
+    }
+    if (!context.mounted) return;
+    await _storePersonalBuys(
+      context,
+      label: label,
+      personal: personal,
+      uid: uid,
+      buys: planned,
+      strategy: strategy,
+    );
+    return;
+  }
 
   final overlay = Overlay.maybeOf(context);
   final entry = overlay == null
@@ -242,6 +271,24 @@ Future<void> _addLumpSum(
     return;
   }
 
+  await _storePersonalBuys(
+    context,
+    label: label,
+    personal: personal,
+    uid: uid,
+    buys: plan.buys,
+    strategy: strategy,
+  );
+}
+
+Future<void> _storePersonalBuys(
+  BuildContext context, {
+  required String label,
+  required CalendarController? personal,
+  required String uid,
+  required List<BuySeries> buys,
+  required String? strategy,
+}) async {
   final prefs = await SharedPreferences.getInstance();
   if (!context.mounted) return;
   final store = PortfolioStore(prefs);
@@ -256,7 +303,8 @@ Future<void> _addLumpSum(
     base: _keepingUnsavedEdits(base, personal, uid, match?.id),
     name: match?.name ?? label,
     id: match?.id,
-    buys: plan.buys,
+    buys: buys,
+    strategy: strategy,
   );
   final error = await _writeBook(
     prefs: prefs,
@@ -361,13 +409,15 @@ PortfolioBook _withPortfolio({
   required String name,
   required String? id,
   required List<BuySeries> buys,
+  String? strategy,
 }) {
-  if (id != null) return base.replace(id, buys);
+  if (id != null) return base.replace(id, buys, strategy: strategy);
   return base.add(
     SavedPortfolio(
       id: 'p_${DateTime.now().microsecondsSinceEpoch}',
       name: name,
       buys: buys,
+      strategy: strategy,
     ),
   );
 }

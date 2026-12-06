@@ -87,6 +87,18 @@ bool isDailyInvestedStrategy(String? strategy) =>
 
 bool isLumpSumStrategy(String? strategy) => strategy == lumpSumAmountPerStock;
 
+const dailyInvestedCaption = 'Allocation Strategy: Daily Invested';
+
+const lumpSumInvestedCaption = 'Allocation Strategy: Lumpsum Invested';
+
+/// Short line under Portfolio Choice. Empty when the portfolio was not
+/// created from an allocation strategy.
+String? allocationStrategyCaption(String? strategy) {
+  if (isLumpSumStrategy(strategy)) return lumpSumInvestedCaption;
+  if (isDailyInvestedStrategy(strategy)) return dailyInvestedCaption;
+  return null;
+}
+
 /// Dropdown label for a strategy that may have been saved under an old name.
 String? strategyShown(String? strategy) {
   if (strategy == legacyFixedStockInvestedAmount) {

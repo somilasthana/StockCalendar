@@ -33,26 +33,41 @@ class SavedPortfolio {
     required this.id,
     required this.name,
     required this.buys,
+    this.strategy,
   });
 
   final String id;
   final String name;
   final List<BuySeries> buys;
 
+  /// Allocation strategy used when these buys were added from Expert Opinion.
+  ///
+  /// Manual portfolios leave this empty.
+  final String? strategy;
+
   bool get isDefault => id == defaultPortfolioId;
 
-  SavedPortfolio copyWith({String? id, String? name, List<BuySeries>? buys}) {
+  SavedPortfolio copyWith({
+    String? id,
+    String? name,
+    List<BuySeries>? buys,
+    String? strategy,
+  }) {
     return SavedPortfolio(
       id: id ?? this.id,
       name: name ?? this.name,
       buys: buys ?? this.buys,
+      strategy: strategy ?? this.strategy,
     );
   }
 
   Map<String, dynamic> toJson() {
+    final savedStrategy = strategy;
     return {
       'id': id,
       'name': name,
+      if (savedStrategy != null && savedStrategy.isNotEmpty)
+        'strategy': savedStrategy,
       'buys': [
         for (final buy in buys) {'id': buy.id, ...buy.toJson()},
       ],
@@ -78,7 +93,15 @@ class SavedPortfolio {
         buys.add(BuySeries.fromJson(buyId, buy));
       }
     }
-    return SavedPortfolio(id: id, name: name, buys: buys);
+    final savedStrategy = map['strategy'];
+    return SavedPortfolio(
+      id: id,
+      name: name,
+      buys: buys,
+      strategy: savedStrategy is String && savedStrategy.trim().isNotEmpty
+          ? savedStrategy.trim()
+          : null,
+    );
   }
 }
 
@@ -160,12 +183,15 @@ class PortfolioBook {
     return PortfolioBook(selectedId: id, portfolios: portfolios).normalized();
   }
 
-  PortfolioBook replace(String id, List<BuySeries> buys) {
+  PortfolioBook replace(String id, List<BuySeries> buys, {String? strategy}) {
     return PortfolioBook(
       selectedId: id,
       portfolios: [
         for (final portfolio in portfolios)
-          if (portfolio.id == id) portfolio.copyWith(buys: buys) else portfolio,
+          if (portfolio.id == id)
+            portfolio.copyWith(buys: buys, strategy: strategy)
+          else
+            portfolio,
       ],
     ).normalized();
   }

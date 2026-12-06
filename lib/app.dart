@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'expertpick/expert_calendar_scope.dart';
 import 'screens/login_screen.dart';
+import 'screens/personal_landing_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/notification_service.dart';
 import 'state/auth_controller.dart';
@@ -10,6 +12,7 @@ import 'state/calendar_controller.dart';
 import 'state/theme_controller.dart';
 import 'theme/calendar_theme.dart';
 import 'triggertool/trigger_calendar_screen.dart';
+import 'triggertool/trigger_landing_screen.dart';
 import 'triggertool/trigger_file_store.dart';
 import 'triggertool/trigger_list_controller.dart';
 import 'triggertool/trigger_monitor.dart';
@@ -123,6 +126,14 @@ class _TriggerHostState extends State<_TriggerHost> {
               darkTheme: buildDarkTheme(),
               themeMode: themeController.mode,
               home: const RootScreen(),
+              routes: {
+                '/personal': (_) => const PersonalLandingScreen(),
+                '/trigger-tool': (_) => const TriggerLandingScreen(),
+                '/expert-calendar': (context) => ExpertCalendarScope(
+                  personal: context.read<CalendarController>(),
+                  landingOnly: true,
+                ),
+              },
             );
           },
         ),

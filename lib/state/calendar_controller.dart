@@ -414,6 +414,7 @@ class CalendarController extends ChangeNotifier {
       return 'Could not save these buys.';
     }
     _applyBook(book);
+    _showLumpSumDate();
     alertMessage = await _notifications.reschedule(_book.allBuys);
     notifyListeners();
     return null;
@@ -426,7 +427,25 @@ class CalendarController extends ChangeNotifier {
     final book = _book.select(id);
     await _portfolioStore.write(uid, book);
     _applyBook(book);
+    _showLumpSumDate();
     notifyListeners();
+  }
+
+  /// A lump-sum portfolio opens on the day its stocks were placed.
+  void _showLumpSumDate() {
+    if (!isLumpSumStrategy(_book.selected.strategy)) return;
+    DateTime? day;
+    for (final buy in _book.selected.buys) {
+      if (!buy.lumpSum) continue;
+      final date = dateOnly(buy.anchorDate);
+      if (day == null || date.isBefore(day)) day = date;
+    }
+    if (day != null) selected = day;
+  }
+
+  String? get selectedAllocationStrategy {
+    if (!_portfoliosActive) return null;
+    return _book.selected.strategy;
   }
 
   /// Creates a portfolio or replaces the buys of one that already has this name.

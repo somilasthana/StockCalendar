@@ -5,14 +5,18 @@ import '../logic/dashboard_format.dart';
 import '../logic/dashboard_metrics.dart';
 import '../models/buy_series.dart';
 import '../services/yahoo_price_service.dart';
+import '../state/auth_controller.dart';
 import '../state/calendar_controller.dart';
 import '../state/dashboard_controller.dart';
+import 'calendar_screen.dart';
 import '../widgets/dashboard/dashboard_style.dart';
 import '../widgets/dashboard/frequency_donut.dart';
 import '../widgets/dashboard/price_histogram.dart';
 import '../widgets/dashboard/price_line_chart.dart';
 import '../widgets/dashboard/range_column_chart.dart';
 import '../widgets/dashboard/worth_line_chart.dart';
+
+enum _DashboardNext { opinions, personal }
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -21,6 +25,7 @@ class DashboardScreen extends StatefulWidget {
     this.trigger = false,
     this.priceService,
     this.clock,
+    this.onAddToPersonal,
   });
 
   /// Expert Scrip uses the stored share count. Personal Stock Calendar counts
@@ -36,6 +41,9 @@ class DashboardScreen extends StatefulWidget {
   /// Clock for the latest price. Tests pin this. Production uses now.
   final DateTime Function()? clock;
 
+  /// Expert insight offers this when the reader leaves the performance screen.
+  final Future<void> Function(BuildContext context)? onAddToPersonal;
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -44,6 +52,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late final YahooPriceService _prices;
   late final DashboardController _dashboard;
   CalendarController? _calendar;
+  bool _asking = false;
 
   @override
   void initState() {
@@ -100,9 +109,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ? 'Invested stays at the rupees spent on the buy. Worth runs from that amount to today\'s value.'
               : 'Compare cumulative increase or decrease in portfolio worth')
         : 'Invested adds the closing price of each buy and stays flat on other days. Worth is the shares held times that day\'s close.';
-    return Scaffold(
+    return PopScope(
+      canPop: !widget.expert,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !widget.expert) return;
+        _askWhereNext();
+      },
+      child: Scaffold(
       appBar: AppBar(
         toolbarHeight: widget.expert ? 72 : null,
+        automaticallyImplyLeading: !widget.expert,
+        leading: widget.expert
+            ? IconButton(
+                tooltip: 'Back',
+                icon: const BackButtonIcon(),
+                onPressed: _askWhereNext,
+              )
+            : null,
         title: widget.expert
             ? _ExpertTitle(name: _dashboard.scripName)
             : Text(
@@ -207,8 +230,97 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ],
                     ),
             ),
+      ),
     );
   }
+
+  Future<void> _askWhereNext() async {
+    if (_asking) return;
+    _asking = true;
+    final choice = await showDialog<_DashboardNext>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'What do you want to next ?',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, _DashboardNext.opinions),
+              child: const Text(
+                'Take me back to Investment Advisor Opinions',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, _DashboardNext.personal),
+              child: const Text(
+                'I want to add these stocks to Personal Portfolio',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    _asking = false;
+    if (!mounted || choice == null) return;
+    if (choice == _DashboardNext.opinions) {
+      Navigator.of(context).pop();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/calendar'),
+        builder: (_) => _PersonalPortfolioCalendar(onAdd: widget.onAddToPersonal),
+      ),
+    );
+  }
+}
+
+/// Personal Calendar with Portfolio Choice and the month calendar.
+///
+/// The add-to-portfolio dialogs open on this screen.
+class _PersonalPortfolioCalendar extends StatefulWidget {
+  const _PersonalPortfolioCalendar({required this.onAdd});
+
+  final Future<void> Function(BuildContext context)? onAdd;
+
+  @override
+  State<_PersonalPortfolioCalendar> createState() =>
+      _PersonalPortfolioCalendarState();
+}
+
+class _PersonalPortfolioCalendarState extends State<_PersonalPortfolioCalendar> {
+  var _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final calendar = context.read<CalendarController>();
+    calendar.view = CalendarView.month;
+    if (_started) return;
+    _started = true;
+    final auth = context.read<AuthController>();
+    final uid = auth.uid;
+    final firebase = auth.firebaseActive;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await calendar.bind(uid: uid, firebase: firebase);
+      if (!mounted) return;
+      final add = widget.onAdd;
+      if (add == null) return;
+      await add(context);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const CalendarScreen();
 }
 
 class _ExpertTitle extends StatelessWidget {

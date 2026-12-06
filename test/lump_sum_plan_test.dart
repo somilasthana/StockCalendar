@@ -19,6 +19,26 @@ void main() {
     expect(lumpSumShares(10000, 11000), 0);
   });
 
+  test('a future date keeps every stock on the chosen day', () {
+    final buys = scheduleLumpSum(
+      title: 'Roadmap',
+      basket: [stock('Alpha Ltd', 'AAA'), stock('Beta Ltd', 'BBB')],
+      amount: 10000,
+      selected: DateTime(2026, 12, 7),
+      createdAt: created,
+    );
+
+    expect(buys, hasLength(2));
+    expect(buys.every((buy) => buy.lumpSum), isTrue);
+    expect(
+      buys.map((buy) => '${formatIsoDate(buy.anchorDate)} ${buy.symbol}'),
+      ['2026-12-07 AAA', '2026-12-07 BBB'],
+    );
+    expect(buys.every((buy) => buy.numberOfShares == 1), isTrue);
+    expect(buys.first.notes, contains('Rs 10000'));
+    expect(buys.first.notes, contains('Roadmap'));
+  });
+
   test('each stock walks to its own next weekday close', () {
     final plan = planLumpSum(
       title: 'Roadmap',

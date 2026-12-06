@@ -757,6 +757,21 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
         );
       },
       onReset: () => widget.onResetCalendar?.call(context),
+      onAddToPersonal: (host) async {
+        final scrip = _scrip;
+        if (scrip == null) return;
+        await addSelectionToPersonalCalendar(
+          host,
+          scrip: scrip,
+          label: _scripName,
+          included: List<bool>.from(_included),
+          personal: widget.personalCalendar,
+          strategy: _strategy,
+          amountLabel: _amount,
+          prices: widget.prices,
+          clock: widget.clock,
+        );
+      },
     );
   }
 

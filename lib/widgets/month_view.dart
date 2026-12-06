@@ -195,7 +195,12 @@ class _MonthCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final weekend = isWeekend(date);
     final isToday = dateOnly(date) == dateOnly(today);
-    final buys = weekend ? const <DayBuy>[] : buysOn(series, date);
+    final listed = buysOn(series, date);
+    final buys = weekend
+        ? (markLumpSum
+              ? [for (final buy in listed) if (buy.series.lumpSum) buy]
+              : const <DayBuy>[])
+        : listed;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -204,7 +209,7 @@ class _MonthCell extends StatelessWidget {
             : Border(top: BorderSide(color: colors.gridLine)),
       ),
       child: InkWell(
-        onTap: weekend ? null : () => onDay(date),
+        onTap: buys.isEmpty && weekend ? null : () => onDay(date),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(2, 2, 2, 2),
           child: LayoutBuilder(
