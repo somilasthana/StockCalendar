@@ -60,6 +60,8 @@ class DayNumber extends StatelessWidget {
   }
 }
 
+const lumpSumAccent = Color(0xFFE09B1C);
+
 class StockChip extends StatelessWidget {
   const StockChip({
     super.key,
@@ -67,6 +69,7 @@ class StockChip extends StatelessWidget {
     this.onTap,
     this.fontSize = 10,
     this.maxLines = 2,
+    this.marked = false,
   });
 
   final String name;
@@ -74,29 +77,53 @@ class StockChip extends StatelessWidget {
   final double fontSize;
   final int maxLines;
 
+  /// Amber chip with a rupee mark. Personal Calendar uses this for a lump sum.
+  final bool marked;
+
   @override
   Widget build(BuildContext context) {
     final colors = calendarColors(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = marked
+        ? (dark ? const Color(0xFF3D2E12) : const Color(0xFFFFF3D6))
+        : colors.chipBackground;
+    final foreground = marked
+        ? (dark ? const Color(0xFFF6D48A) : const Color(0xFF8A5A00))
+        : colors.chipForeground;
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Material(
-        color: colors.chipBackground,
+        color: background,
         borderRadius: BorderRadius.circular(4),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(4),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Text(
-              name,
-              maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: colors.chipForeground,
-                fontSize: fontSize,
-                height: 1.15,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              children: [
+                if (marked) ...[
+                  Icon(
+                    Icons.currency_rupee,
+                    size: fontSize + 2,
+                    color: foreground,
+                  ),
+                  const SizedBox(width: 2),
+                ],
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: maxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: fontSize,
+                      height: 1.15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

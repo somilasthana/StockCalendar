@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/dates.dart';
 import '../logic/fixed_amount_plan.dart';
+import '../logic/lump_sum_plan.dart';
 import '../models/buy_series.dart';
 import '../models/daily_bar.dart';
 import '../models/expert_run.dart';
@@ -13,12 +14,13 @@ import '../state/calendar_controller.dart';
 import '../widgets/start_date_picker.dart';
 import 'add_to_personal.dart';
 import 'expert_opinion_memory.dart';
+import 'lump_sum_warning.dart';
 import 'expert_scrip.dart';
 import 'expert_side_menu.dart';
 import 'expert_simulation_store.dart';
 import 'expert_video.dart';
 
-const _strategies = ['Fixed Total Amount per Week', fixedStockInvestedAmount];
+const _strategies = [dailyInvestedAmountPerStock, lumpSumAmountPerStock];
 
 const expertPerformanceLabel = 'Add to Calendar and Check Performance';
 
@@ -133,8 +135,12 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
   void initState() {
     super.initState();
     _index = widget.initialIndex;
-    _strategy = widget.initialStrategy;
+    _strategy = strategyShown(widget.initialStrategy);
     _amount = widget.initialAmount;
+    final restoredAmounts = amountLabelsFor(_strategy);
+    if (_amount != null && !restoredAmounts.contains(_amount)) {
+      _amount = null;
+    }
     if (widget.scrips.isNotEmpty) {
       final last = widget.scrips.length - 1;
       final index = widget.initialIndex.clamp(0, last);
@@ -281,13 +287,19 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
             label: 'Allocation Strategy',
             value: _strategy,
             choices: _strategies,
-            onChanged: (value) => setState(() => _strategy = value),
+            onChanged: (value) => setState(() {
+              _strategy = value;
+              final choices = amountLabelsFor(value);
+              if (_amount != null && !choices.contains(_amount)) {
+                _amount = null;
+              }
+            }),
           ),
           const SizedBox(height: 12),
           _ChoiceField(
             label: 'Amount',
             value: _amount,
-            choices: expertAmountLabels,
+            choices: amountLabelsFor(_strategy),
             onChanged: (value) => setState(() => _amount = value),
           ),
           const SizedBox(height: 24),
@@ -452,6 +464,102 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     overlay.insert(entry);
   }
 
+  Future<void> _runLumpSum({
+    required ExpertScrip scrip,
+    required List<ExpertStock> basket,
+    required int amount,
+    required String amountLabel,
+    required DateTime start,
+    required DateTime today,
+    required String strategy,
+  }) async {
+    setState(() => _busy = true);
+    var leaving = false;
+    try {
+      final closes = await (widget.prices ?? _downloadCloses)(
+        basket,
+        start,
+        today,
+      );
+      if (!mounted) return;
+      final plan = planLumpSum(
+        title: scrip.title,
+        basket: [
+          for (final stock in basket)
+            PlanStock(name: stock.name, code: stock.code),
+        ],
+        amount: amount,
+        selected: start,
+        today: today,
+        closes: closes,
+        createdAt: (widget.clock ?? DateTime.now)().toUtc(),
+      );
+      if (plan.tooExpensive.isNotEmpty) {
+        await showLumpSumPriceWarning(
+          context,
+          scripTitle: scrip.title,
+          stocks: plan.tooExpensive,
+        );
+        if (!mounted) return;
+      }
+      if (plan.buys.isEmpty) {
+        if (plan.unfetched.isNotEmpty || plan.tooExpensive.isEmpty) {
+          await _warn(describeLumpSum(plan));
+        }
+        return;
+      }
+      final apply = widget.onApply;
+      if (apply == null) {
+        await _warn('Could not save these buys.');
+        return;
+      }
+      final run = ExpertRun(
+        scripName: _scripName,
+        strategy: strategy,
+        amount: amount,
+        published: start,
+      );
+      final saved = await (widget.store ?? ExpertSimulationStore()).write(
+        plan.buys,
+        run: run,
+      );
+      if (!mounted) return;
+      if (saved != null) {
+        await _warn(saved);
+        return;
+      }
+      final replaced = await apply(plan.buys);
+      if (replaced != null) {
+        if (mounted) await _warn(replaced);
+        return;
+      }
+      widget.onRun?.call(run);
+      if (!mounted) return;
+      leaving = true;
+      final commit = ExpertOpinionCommit(
+        summary: describeLumpSum(plan),
+        index: _index,
+        included: List<bool>.from(_included),
+        strategy: strategy,
+        amount: amountLabel,
+      );
+      final committed = widget.onCommitted;
+      if (committed != null) {
+        committed(commit);
+        return;
+      }
+      Navigator.pop(context, commit.summary);
+    } on PriceLookupException catch (error) {
+      if (!mounted) return;
+      await _warn('${error.message} Nothing was added.');
+    } catch (_) {
+      if (!mounted) return;
+      await _warn('The price service did not respond. Nothing was added.');
+    } finally {
+      if (mounted && !leaving) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _addToCalendar() async {
     final scrip = _scrip;
     if (scrip == null || _busy) return;
@@ -469,13 +577,6 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       await _warn('Choose an allocation strategy and an amount.');
       return;
     }
-    if (strategy != fixedStockInvestedAmount) {
-      await _warn(
-        'Fixed Total Amount per Week does not add buys yet. '
-        'The calendar is unchanged.',
-      );
-      return;
-    }
     final amount = rupeeAmount(amountLabel);
     if (amount == null || amount < 1) {
       await _warn('The amount could not be read.');
@@ -484,6 +585,24 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     final today = indiaDate((widget.clock ?? DateTime.now)().toUtc());
     final start = await showStartDatePicker(context, today: today);
     if (!mounted || start == null) return;
+    if (isLumpSumStrategy(strategy)) {
+      await _runLumpSum(
+        scrip: scrip,
+        basket: basket,
+        amount: amount,
+        amountLabel: amountLabel,
+        start: start,
+        today: today,
+        strategy: strategy,
+      );
+      return;
+    }
+    if (!isDailyInvestedStrategy(strategy)) {
+      await _warn(
+        '$strategy does not add buys yet. The calendar is unchanged.',
+      );
+      return;
+    }
     if (!hasMarketDay(start, today)) {
       await _warn(
         describeFixedAmount(
@@ -631,6 +750,10 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
           label: _scripName,
           included: List<bool>.from(_included),
           personal: widget.personalCalendar,
+          strategy: _strategy,
+          amountLabel: _amount,
+          prices: widget.prices,
+          clock: widget.clock,
         );
       },
       onReset: () => widget.onResetCalendar?.call(context),

@@ -14,6 +14,7 @@ class MonthView extends StatefulWidget {
     required this.series,
     required this.onDay,
     required this.onMonth,
+    this.markLumpSum = false,
   });
 
   final DateTime visible;
@@ -21,6 +22,9 @@ class MonthView extends StatefulWidget {
   final List<BuySeries> series;
   final ValueChanged<DateTime> onDay;
   final ValueChanged<DateTime> onMonth;
+
+  /// Paints a lump-sum buy in amber with a rupee mark.
+  final bool markLumpSum;
 
   @override
   State<MonthView> createState() => _MonthViewState();
@@ -106,6 +110,7 @@ class _MonthViewState extends State<MonthView> {
                 selected: widget.selected,
                 series: widget.series,
                 onDay: widget.onDay,
+                markLumpSum: widget.markLumpSum,
               );
             },
           ),
@@ -121,12 +126,14 @@ class _MonthGrid extends StatelessWidget {
     required this.selected,
     required this.series,
     required this.onDay,
+    required this.markLumpSum,
   });
 
   final DateTime visible;
   final DateTime selected;
   final List<BuySeries> series;
   final ValueChanged<DateTime> onDay;
+  final bool markLumpSum;
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +159,7 @@ class _MonthGrid extends StatelessWidget {
                       series: series,
                       colors: colors,
                       onDay: onDay,
+                      markLumpSum: markLumpSum,
                     ),
                   ),
               ],
@@ -171,6 +179,7 @@ class _MonthCell extends StatelessWidget {
     required this.series,
     required this.colors,
     required this.onDay,
+    required this.markLumpSum,
   });
 
   final DateTime date;
@@ -180,6 +189,7 @@ class _MonthCell extends StatelessWidget {
   final List<BuySeries> series;
   final CalendarColors colors;
   final ValueChanged<DateTime> onDay;
+  final bool markLumpSum;
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +222,13 @@ class _MonthCell extends StatelessWidget {
                     fontSize: 14,
                   ),
                   for (final buy in shown)
-                    _MonthEvent(name: buy.series.stockName, color: colors.today),
+                    _MonthEvent(
+                      name: buy.series.stockName,
+                      color: markLumpSum && buy.series.lumpSum
+                          ? lumpSumAccent
+                          : colors.today,
+                      showRupee: markLumpSum && buy.series.lumpSum,
+                    ),
                   if (extra > 0)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -257,10 +273,15 @@ double _monthEventHeight(double fontSize, TextScaler scaler, {int maxLines = 2})
 }
 
 class _MonthEvent extends StatelessWidget {
-  const _MonthEvent({required this.name, required this.color});
+  const _MonthEvent({
+    required this.name,
+    required this.color,
+    this.showRupee = false,
+  });
 
   final String name;
   final Color color;
+  final bool showRupee;
 
   @override
   Widget build(BuildContext context) {
@@ -280,6 +301,10 @@ class _MonthEvent extends StatelessWidget {
                 child: const SizedBox(width: 3),
               ),
               const SizedBox(width: 3),
+              if (showRupee) ...[
+                Icon(Icons.currency_rupee, size: 10, color: color),
+                const SizedBox(width: 1),
+              ],
               Expanded(
                 child: Text(
                   name,

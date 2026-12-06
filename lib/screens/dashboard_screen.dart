@@ -96,7 +96,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final worthCaption = widget.trigger
         ? 'Invested adds the trigger price of each buy and stays flat on other days. Worth is the shares held times that day\'s close.'
         : widget.expert
-        ? 'Compare cumulative increase or decrease in portfolio worth'
+        ? (_dashboard.plotsLumpSum
+              ? 'Invested stays at the rupees spent on the buy. Worth runs from that amount to today\'s value.'
+              : 'Compare cumulative increase or decrease in portfolio worth')
         : 'Invested adds the closing price of each buy and stays flat on other days. Worth is the shares held times that day\'s close.';
     return Scaffold(
       appBar: AppBar(

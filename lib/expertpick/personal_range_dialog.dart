@@ -215,3 +215,157 @@ class _PortfolioDialogState extends State<_PortfolioDialog> {
     );
   }
 }
+
+/// One investment date. Years stay on the personal-portfolio range.
+Future<DateTime?> showInvestmentDateDialog(
+  BuildContext context, {
+  required DateTime today,
+}) {
+  return showDialog<DateTime>(
+    context: context,
+    builder: (context) => _InvestmentDateDialog(today: dateOnly(today)),
+  );
+}
+
+class _InvestmentDateDialog extends StatefulWidget {
+  const _InvestmentDateDialog({required this.today});
+
+  final DateTime today;
+
+  @override
+  State<_InvestmentDateDialog> createState() => _InvestmentDateDialogState();
+}
+
+class _InvestmentDateDialogState extends State<_InvestmentDateDialog> {
+  late final _DateParts _date;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _date = _DateParts(widget.today);
+  }
+
+  void _add() {
+    _date.clampDay();
+    if (_date.date.isAfter(widget.today)) {
+      setState(() {
+        _error = 'The investment date is after today.';
+      });
+      return;
+    }
+    Navigator.pop(context, _date.date);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Dialog(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Add to Personal Portfolio',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text('Investment Date'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _menu(
+                  value: _date.day,
+                  items: [
+                    for (
+                      var day = 1;
+                      day <= daysInMonth(_date.year, _date.month);
+                      day++
+                    )
+                      day,
+                  ],
+                  label: (value) => '$value',
+                  onChanged: (value) => setState(() {
+                    _date.day = value;
+                    _error = null;
+                  }),
+                ),
+                const SizedBox(width: 8),
+                _menu(
+                  value: _date.month,
+                  items: const [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+                  label: (value) => monthShort[value - 1],
+                  onChanged: (value) => setState(() {
+                    _date.month = value;
+                    _date.clampDay();
+                    _error = null;
+                  }),
+                ),
+                const SizedBox(width: 8),
+                _menu(
+                  value: _date.year,
+                  items: [
+                    for (
+                      var year = firstPortfolioYear;
+                      year <= lastPortfolioYear;
+                      year++
+                    )
+                      year,
+                  ],
+                  label: (value) => '$value',
+                  onChanged: (value) => setState(() {
+                    _date.year = value;
+                    _date.clampDay();
+                    _error = null;
+                  }),
+                ),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: 16),
+            Center(
+              child: OutlinedButton(onPressed: _add, child: const Text('Add')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _menu({
+    required int value,
+    required List<int> items,
+    required String Function(int value) label,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            isExpanded: true,
+            value: items.contains(value) ? value : items.last,
+            items: [
+              for (final item in items)
+                DropdownMenuItem(value: item, child: Text(label(item))),
+            ],
+            onChanged: (next) {
+              if (next != null) onChanged(next);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

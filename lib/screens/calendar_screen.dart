@@ -211,17 +211,20 @@ class _CalendarScreenState extends State<CalendarScreen>
         series: calendar.series,
         onDay: (day) => _openDay(context, day),
         onMonth: calendar.select,
+        markLumpSum: true,
       ),
       CalendarView.week => WeekView(
         selected: calendar.selected,
         series: calendar.series,
         onDay: (day) => _openDay(context, day),
+        markLumpSum: true,
       ),
       CalendarView.day => DayView(
         selected: calendar.selected,
         series: calendar.series,
         onOpenBuy: (series) =>
             showBuySheet(context, day: calendar.selected, existing: series),
+        markLumpSum: true,
       ),
       CalendarView.year => YearView(
         year: calendar.selected.year,

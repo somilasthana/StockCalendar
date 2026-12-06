@@ -4,6 +4,7 @@ import '../logic/dates.dart';
 import '../logic/recurrence.dart';
 import '../models/buy_series.dart';
 import '../theme/calendar_theme.dart';
+import 'calendar_bits.dart';
 
 class DayView extends StatelessWidget {
   const DayView({
@@ -11,11 +12,15 @@ class DayView extends StatelessWidget {
     required this.selected,
     required this.series,
     required this.onOpenBuy,
+    this.markLumpSum = false,
   });
 
   final DateTime selected;
   final List<BuySeries> series;
   final ValueChanged<BuySeries> onOpenBuy;
+
+  /// Paints a lump-sum buy with an amber rupee mark.
+  final bool markLumpSum;
 
   @override
   Widget build(BuildContext context) {
@@ -72,11 +77,13 @@ class DayView extends StatelessWidget {
           for (final buy in buys)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Container(
-                width: 4,
-                height: 36,
-                color: colors.today,
-              ),
+              leading: markLumpSum && buy.series.lumpSum
+                  ? const Icon(Icons.currency_rupee, color: lumpSumAccent)
+                  : Container(
+                      width: 4,
+                      height: 36,
+                      color: colors.today,
+                    ),
               title: Text(buy.series.stockName, style: const TextStyle(fontSize: 18)),
               subtitle: Text(buy.series.symbol, style: const TextStyle(fontSize: 16)),
               onTap: () => onOpenBuy(buy.series),

@@ -22,6 +22,7 @@ class BuySeries {
     DateTime? untilDate,
     DateTime? cutBefore,
     this.fromTrigger = false,
+    this.lumpSum = false,
     double? triggerPrice,
   }) : anchorDate = dateOnly(anchorDate),
        triggerPrice = _positivePrice(triggerPrice),
@@ -53,6 +54,12 @@ class BuySeries {
   /// Added by the trigger tool. The fields stay locked. Remove stays available.
   final bool fromTrigger;
 
+  /// Bought once, for a lump sum, on the investment date.
+  ///
+  /// Personal Calendar uses this to paint a different chip. The personal
+  /// dashboard still treats every buy as one share until that phase.
+  final bool lumpSum;
+
   /// Price paid for one share when this buy came from a trigger.
   ///
   /// Personal and expert buys leave this empty and use the closing price.
@@ -82,6 +89,7 @@ class BuySeries {
     Object? cutBefore = _unset,
     DateTime? createdAt,
     bool? fromTrigger,
+    bool? lumpSum,
     double? triggerPrice,
   }) {
     return BuySeries(
@@ -99,6 +107,7 @@ class BuySeries {
       cutBefore: identical(cutBefore, _unset) ? this.cutBefore : cutBefore as DateTime?,
       createdAt: createdAt ?? this.createdAt,
       fromTrigger: fromTrigger ?? this.fromTrigger,
+      lumpSum: lumpSum ?? this.lumpSum,
       triggerPrice: triggerPrice ?? this.triggerPrice,
     );
   }
@@ -118,6 +127,7 @@ class BuySeries {
       if (untilDate != null) 'untilDate': formatIsoDate(untilDate!),
       if (cutBefore != null) 'cutBefore': formatIsoDate(cutBefore!),
       if (fromTrigger) 'fromTrigger': true,
+      if (lumpSum) 'lumpSum': true,
       if (triggerPrice != null) 'triggerPrice': triggerPrice,
     };
   }
@@ -138,6 +148,7 @@ class BuySeries {
       cutBefore: json['cutBefore'] == null ? null : parseIsoDate(json['cutBefore'] as String),
       createdAt: DateTime.parse(json['createdAt'] as String),
       fromTrigger: json['fromTrigger'] == true,
+      lumpSum: json['lumpSum'] == true,
       triggerPrice: _positivePrice(json['triggerPrice']),
     );
   }

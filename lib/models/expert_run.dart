@@ -69,7 +69,34 @@ class ExpertRun {
 
 const defaultExpertScripName = 'Default Scrip';
 
-const fixedStockInvestedAmount = 'Fixed Stock Invested Amount';
+const dailyInvestedAmountPerStock = 'Daily Invested Amount per Stock';
+
+/// Label stored on simulations saved before the strategy was renamed.
+const legacyFixedStockInvestedAmount = 'Fixed Stock Invested Amount';
+
+const fixedStockInvestedAmount = dailyInvestedAmountPerStock;
+
+const lumpSumAmountPerStock = 'Lump Sum Amount per Stock';
+
+/// Earlier label for the strategy that does not add buys yet.
+const legacyFixedTotalAmountPerWeek = 'Fixed Total Amount per Week';
+
+bool isDailyInvestedStrategy(String? strategy) =>
+    strategy == dailyInvestedAmountPerStock ||
+    strategy == legacyFixedStockInvestedAmount;
+
+bool isLumpSumStrategy(String? strategy) => strategy == lumpSumAmountPerStock;
+
+/// Dropdown label for a strategy that may have been saved under an old name.
+String? strategyShown(String? strategy) {
+  if (strategy == legacyFixedStockInvestedAmount) {
+    return dailyInvestedAmountPerStock;
+  }
+  if (strategy == legacyFixedTotalAmountPerWeek) {
+    return lumpSumAmountPerStock;
+  }
+  return strategy;
+}
 
 const expertAmountChoices = [1000, 2000, 5000, 10000, 50000];
 
@@ -80,3 +107,16 @@ const expertAmountLabels = [
   'Rs 10000',
   'Rs 50000',
 ];
+
+const lumpSumAmountChoices = [10000, 20000, 50000, 100000, 500000];
+
+const lumpSumAmountLabels = [
+  'Rs 10000',
+  'Rs 20000',
+  'Rs 50000',
+  'Rs 100000',
+  'Rs 500000',
+];
+
+List<String> amountLabelsFor(String? strategy) =>
+    strategy == lumpSumAmountPerStock ? lumpSumAmountLabels : expertAmountLabels;

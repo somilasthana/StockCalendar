@@ -4,13 +4,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/portfolio_store.dart';
 import '../logic/dates.dart';
+import '../logic/fixed_amount_plan.dart';
+import '../logic/lump_sum_plan.dart';
 import '../logic/personal_allocation.dart';
 import '../models/buy_series.dart';
+import '../models/expert_run.dart';
 import '../models/saved_portfolio.dart';
 import '../services/notification_service.dart';
+import '../services/yahoo_price_service.dart';
 import '../state/auth_controller.dart';
 import '../state/calendar_controller.dart';
 import 'expert_scrip.dart';
+import 'lump_sum_warning.dart';
 import 'personal_range_dialog.dart';
 
 const nothingChosenMessage =
@@ -23,6 +28,15 @@ Future<void> addSelectionToPersonalCalendar(
   required String label,
   required List<bool> included,
   CalendarController? personal,
+  String? strategy,
+  String? amountLabel,
+  Future<Map<String, Map<String, double>>> Function(
+    List<ExpertStock> basket,
+    DateTime from,
+    DateTime to,
+  )?
+  prices,
+  DateTime Function()? clock,
 }) async {
   final stocks = [
     for (var index = 0; index < scrip.stocks.length; index++)
@@ -42,7 +56,21 @@ Future<void> addSelectionToPersonalCalendar(
     return;
   }
   if (!context.mounted) return;
-  final today = indiaDate(DateTime.now().toUtc());
+  if (isLumpSumStrategy(strategy)) {
+    await _addLumpSum(
+      context,
+      stocks: stocks,
+      scrip: scrip,
+      label: label,
+      personal: personal,
+      uid: uid,
+      amountLabel: amountLabel,
+      prices: prices,
+      clock: clock,
+    );
+    return;
+  }
+  final today = indiaDate((clock ?? DateTime.now)().toUtc());
   final range = await showPersonalPortfolioDialog(context, today: today);
   if (range == null || !context.mounted) return;
   final buys = spreadPersonalAllocation(
@@ -125,6 +153,176 @@ Future<void> addSelectionToPersonalCalendar(
     return;
   }
   await _confirmAdded(context, book.selected.name);
+}
+
+Future<void> _addLumpSum(
+  BuildContext context, {
+  required List<ExpertStock> stocks,
+  required ExpertScrip scrip,
+  required String label,
+  required CalendarController? personal,
+  required String uid,
+  required String? amountLabel,
+  required Future<Map<String, Map<String, double>>> Function(
+    List<ExpertStock> basket,
+    DateTime from,
+    DateTime to,
+  )?
+  prices,
+  required DateTime Function()? clock,
+}) async {
+  final amount = rupeeAmount(amountLabel ?? '');
+  if (amount == null || amount < 1) {
+    await _tell(
+      context,
+      'Choose an amount for $lumpSumAmountPerStock. Nothing was added.',
+    );
+    return;
+  }
+  if (!context.mounted) return;
+  final now = clock ?? DateTime.now;
+  final today = indiaDate(now().toUtc());
+  final selected = await showInvestmentDateDialog(context, today: today);
+  if (selected == null || !context.mounted) return;
+
+  final overlay = Overlay.maybeOf(context);
+  final entry = overlay == null
+      ? null
+      : OverlayEntry(
+          builder: (_) => const ColoredBox(
+            color: Color(0x66000000),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        );
+  if (entry != null) overlay!.insert(entry);
+  late final LumpSumPlan plan;
+  try {
+    final closes = await (prices ?? _downloadCloses)(stocks, selected, today);
+    plan = planLumpSum(
+      title: scrip.title,
+      basket: [
+        for (final stock in stocks)
+          PlanStock(name: stock.name, code: stock.code),
+      ],
+      amount: amount,
+      selected: selected,
+      today: today,
+      closes: closes,
+      createdAt: now().toUtc(),
+    );
+  } on PriceLookupException catch (error) {
+    if (context.mounted) {
+      await _tell(context, '${error.message} Nothing was added.');
+    }
+    return;
+  } catch (_) {
+    if (context.mounted) {
+      await _tell(
+        context,
+        'The price service did not respond. Nothing was added.',
+      );
+    }
+    return;
+  } finally {
+    entry?.remove();
+  }
+  if (!context.mounted) return;
+  if (plan.tooExpensive.isNotEmpty) {
+    await showLumpSumPriceWarning(
+      context,
+      scripTitle: scrip.title,
+      stocks: plan.tooExpensive,
+    );
+    if (!context.mounted) return;
+  }
+  if (plan.buys.isEmpty) {
+    if (plan.unfetched.isNotEmpty || plan.tooExpensive.isEmpty) {
+      await _tell(context, describeLumpSum(plan));
+    }
+    return;
+  }
+
+  final prefs = await SharedPreferences.getInstance();
+  if (!context.mounted) return;
+  final store = PortfolioStore(prefs);
+  final live = _liveBook(personal, uid);
+  final base = live ?? store.read(uid) ?? PortfolioBook.initial(const []);
+  final match = base.findByName(label);
+  if (match != null) {
+    final replace = await _confirmReplace(context, match.name);
+    if (replace != true || !context.mounted) return;
+  }
+  final book = _withPortfolio(
+    base: _keepingUnsavedEdits(base, personal, uid, match?.id),
+    name: match?.name ?? label,
+    id: match?.id,
+    buys: plan.buys,
+  );
+  final error = await _writeBook(
+    prefs: prefs,
+    uid: uid,
+    book: book,
+    personal: personal,
+  );
+  if (!context.mounted) return;
+  if (error != null) {
+    await _tell(context, error);
+    return;
+  }
+  await _confirmAdded(context, book.selected.name);
+}
+
+Future<Map<String, Map<String, double>>> _downloadCloses(
+  List<ExpertStock> basket,
+  DateTime from,
+  DateTime to,
+) async {
+  final service = YahooPriceService();
+  try {
+    final closes = <String, Map<String, double>>{};
+    for (final stock in basket) {
+      final bars = await service.load(stock.code, from: from, to: to);
+      closes[normalizeSymbol(stock.code)] = closesByDate(bars);
+    }
+    return closes;
+  } finally {
+    service.close();
+  }
+}
+
+Future<bool?> _confirmReplace(BuildContext context, String name) {
+  final plain = Theme.of(context).textTheme.bodyMedium;
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Replace Personal Calendar Allocation ?'),
+      content: Text.rich(
+        TextSpan(
+          style: plain,
+          children: [
+            const TextSpan(
+              text: 'This will replace the previous calendar allocation for ',
+            ),
+            TextSpan(
+              text: name,
+              style: plain?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const TextSpan(text: '. Do you want to continue ?'),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('No'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Yes'),
+        ),
+      ],
+    ),
+  );
 }
 
 PortfolioBook? _liveBook(CalendarController? personal, String uid) {

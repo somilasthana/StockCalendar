@@ -66,6 +66,7 @@ SeriesChange editFromDate({
     untilDate: series.untilDate,
     createdAt: series.createdAt,
     fromTrigger: series.fromTrigger,
+    lumpSum: series.lumpSum,
     triggerPrice: series.triggerPrice,
   );
   return SeriesChange(

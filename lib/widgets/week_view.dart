@@ -12,11 +12,15 @@ class WeekView extends StatelessWidget {
     required this.selected,
     required this.series,
     required this.onDay,
+    this.markLumpSum = false,
   });
 
   final DateTime selected;
   final List<BuySeries> series;
   final ValueChanged<DateTime> onDay;
+
+  /// Paints a lump-sum buy in amber with a rupee mark.
+  final bool markLumpSum;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +83,7 @@ class WeekView extends StatelessWidget {
                         : _WeekColumn(
                             buys: buysOn(series, day),
                             onOpen: () => onDay(day),
+                            markLumpSum: markLumpSum,
                           ),
                   ),
                 ),
@@ -91,10 +96,15 @@ class WeekView extends StatelessWidget {
 }
 
 class _WeekColumn extends StatelessWidget {
-  const _WeekColumn({required this.buys, required this.onOpen});
+  const _WeekColumn({
+    required this.buys,
+    required this.onOpen,
+    required this.markLumpSum,
+  });
 
   final List<DayBuy> buys;
   final VoidCallback onOpen;
+  final bool markLumpSum;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +115,13 @@ class _WeekColumn extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       children: [
         for (final buy in buys)
-          StockChip(name: buy.series.stockName, fontSize: 11, maxLines: 2, onTap: onOpen),
+          StockChip(
+            name: buy.series.stockName,
+            fontSize: 11,
+            maxLines: 2,
+            onTap: onOpen,
+            marked: markLumpSum && buy.series.lumpSum,
+          ),
       ],
     );
   }

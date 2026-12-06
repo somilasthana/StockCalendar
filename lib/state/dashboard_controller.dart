@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../logic/dashboard_metrics.dart';
+import '../logic/lump_sum_worth.dart';
 import '../logic/dates.dart';
 import '../logic/recurrence.dart';
 import '../models/buy_series.dart';
@@ -57,17 +58,25 @@ class DashboardController extends ChangeNotifier {
   /// Expert insight names the scrip chosen on Expert Opinion.
   String get scripName => run?.scripName ?? defaultExpertScripName;
 
-  /// Personal worth is shown for any buy. Expert worth is the fixed-amount
-  /// strategy. An older simulation that did not save a plan is treated as
-  /// that strategy.
+  /// Personal worth is shown for any buy. Expert worth is the daily amount
+  /// or the lump sum. An older simulation that did not save a plan is
+  /// treated as the daily amount.
   bool get showsWorth {
     if (!expert) return buys.isNotEmpty;
     final saved = run;
     if (saved == null) return buys.isNotEmpty;
-    return saved.strategy == fixedStockInvestedAmount;
+    return isDailyInvestedStrategy(saved.strategy) ||
+        isLumpSumStrategy(saved.strategy);
   }
 
-  int? get investedAmount => _worthPlan()?.amount;
+  /// Lump sum draws a flat invested line and a two-point worth line.
+  bool get plotsLumpSum => expert && isLumpSumStrategy(run?.strategy);
+
+  int? get investedAmount {
+    final saved = run;
+    if (plotsLumpSum && saved != null && saved.amount >= 1) return saved.amount;
+    return _worthPlan()?.amount;
+  }
 
   List<WorthPoint> get worth {
     if (!expert) {
@@ -77,6 +86,9 @@ class DashboardController extends ChangeNotifier {
         today: today,
         trigger: trigger,
       );
+    }
+    if (plotsLumpSum) {
+      return lumpSumWorthSeries(buys: buys, prices: prices, today: today);
     }
     final plan = _worthPlan();
     if (plan == null) return const [];
@@ -93,7 +105,7 @@ class DashboardController extends ChangeNotifier {
     if (!expert || !showsWorth) return null;
     final saved = run;
     if (saved != null &&
-        saved.strategy == fixedStockInvestedAmount &&
+        isDailyInvestedStrategy(saved.strategy) &&
         saved.amount >= 1) {
       return saved;
     }
