@@ -14,6 +14,7 @@ import '../widgets/dashboard/frequency_donut.dart';
 import '../widgets/dashboard/price_histogram.dart';
 import '../widgets/dashboard/price_line_chart.dart';
 import '../widgets/dashboard/range_column_chart.dart';
+import '../widgets/dashboard/rupee_growth_chart.dart';
 import '../widgets/dashboard/worth_line_chart.dart';
 
 enum _DashboardNext { opinions, personal }
@@ -226,6 +227,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             caption: worthCaption,
                             borderColor: portfolioWorthBorder,
                             child: _worthBody(_dashboard),
+                          ),
+                        if (widget.expert)
+                          DashboardCard(
+                            title: 'Growth of Rs 1',
+                            caption:
+                                'This plot tells you how one rupee invested in each stock has grown',
+                            borderColor: rupeeGrowthBorder,
+                            child: _growthBody(_dashboard),
                           ),
                       ],
                     ),
@@ -482,6 +491,18 @@ Widget _worthBody(DashboardController dashboard) {
     );
   }
   return WorthLineChart(points: dashboard.worth);
+}
+
+Widget _growthBody(DashboardController dashboard) {
+  final report = dashboard.rupeeGrowth;
+  if (dashboard.loading && report.lines.isEmpty) return const ChartWaiting();
+  if (report.lines.isEmpty) {
+    return const SizedBox(
+      height: 120,
+      child: Center(child: Text('No prices for this plot.')),
+    );
+  }
+  return RupeeGrowthChart(report: report);
 }
 
 Widget _holdingDonut(DashboardController dashboard) {

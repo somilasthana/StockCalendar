@@ -764,6 +764,160 @@ PortfolioGain gainOnLastWorth(WorthPoint last) {
   );
 }
 
+/// How many symbols the rupee-growth chart will draw.
+const rupeeGrowthSymbolLimit = 14;
+
+/// Calendar days kept on screen. Later days sit to the right.
+const rupeeGrowthVisibleDays = 90;
+
+/// Value of one rupee in each symbol from that symbol's first buy.
+///
+/// A session multiplies the running value by that day's close divided by that
+/// day's open. A day with no usable open and close, including a weekend or a
+/// holiday, keeps the previous value. The line is absent until the first
+/// session on or after the first buy that has both prices. At most
+/// [rupeeGrowthSymbolLimit] symbols are drawn. The same list keeps the same
+/// symbols.
+RupeeGrowthReport rupeeGrowthSeries({
+  required List<DayBuy> buys,
+  required Map<String, List<DailyBar>> prices,
+  required DateTime today,
+}) {
+  final end = dateOnly(today);
+  final eligible = <_GrowthStock>[];
+  for (final symbol in symbolsOf(buys)) {
+    final first = firstBuyOf(buys, symbol);
+    if (first == null || first.isAfter(end)) continue;
+    final factors = <DateTime, double>{};
+    for (final bar in prices[symbol] ?? const <DailyBar>[]) {
+      final date = dateOnly(bar.date);
+      if (date.isBefore(first) || date.isAfter(end)) continue;
+      final factor = _openToClose(bar);
+      if (factor == null) continue;
+      factors[date] = factor;
+    }
+    if (factors.isEmpty) continue;
+    var start = first;
+    while (!factors.containsKey(start) && !start.isAfter(end)) {
+      start = addDays(start, 1);
+    }
+    if (!factors.containsKey(start)) continue;
+    eligible.add(_GrowthStock(symbol: symbol, start: start, factors: factors));
+  }
+  if (eligible.isEmpty) {
+    return const RupeeGrowthReport(dates: [], lines: [], omitted: 0);
+  }
+  final symbols = [for (final stock in eligible) stock.symbol];
+  final kept = _keepGrowthSymbols(symbols);
+  final chosen = [
+    for (final symbol in kept)
+      eligible.firstWhere((stock) => stock.symbol == symbol),
+  ];
+  var begin = chosen.first.start;
+  for (final stock in chosen) {
+    if (stock.start.isBefore(begin)) begin = stock.start;
+  }
+  final dates = <DateTime>[];
+  for (var date = begin; !date.isAfter(end); date = addDays(date, 1)) {
+    dates.add(date);
+  }
+  final lines = <RupeeGrowthLine>[];
+  for (final stock in chosen) {
+    final values = <double?>[];
+    double? level;
+    for (final date in dates) {
+      if (date.isBefore(stock.start)) {
+        values.add(null);
+        continue;
+      }
+      final factor = stock.factors[date];
+      if (level == null) {
+        level = factor;
+      } else if (factor != null) {
+        level = level * factor;
+      }
+      values.add(level);
+    }
+    lines.add(RupeeGrowthLine(symbol: stock.symbol, values: values));
+  }
+  return RupeeGrowthReport(
+    dates: dates,
+    lines: lines,
+    omitted: eligible.length - kept.length,
+  );
+}
+
+class RupeeGrowthReport {
+  const RupeeGrowthReport({
+    required this.dates,
+    required this.lines,
+    required this.omitted,
+  });
+
+  final List<DateTime> dates;
+  final List<RupeeGrowthLine> lines;
+
+  /// Symbols that had a price but were left out so the chart stays readable.
+  final int omitted;
+
+  bool get isEmpty => lines.isEmpty;
+}
+
+class RupeeGrowthLine {
+  const RupeeGrowthLine({required this.symbol, required this.values});
+
+  final String symbol;
+
+  /// Null until the first session on or after the first buy. Aligned with
+  /// [RupeeGrowthReport.dates].
+  final List<double?> values;
+}
+
+class _GrowthStock {
+  const _GrowthStock({
+    required this.symbol,
+    required this.start,
+    required this.factors,
+  });
+
+  final String symbol;
+  final DateTime start;
+  final Map<DateTime, double> factors;
+}
+
+/// Close divided by open. A missing, zero, or negative price is not a session.
+double? _openToClose(DailyBar bar) {
+  final open = bar.open;
+  final close = bar.close;
+  if (open == null || close == null || open <= 0 || close <= 0) return null;
+  return close / open;
+}
+
+/// A list longer than [rupeeGrowthSymbolLimit] always drops the same symbols.
+List<String> _keepGrowthSymbols(List<String> symbols) {
+  if (symbols.length <= rupeeGrowthSymbolLimit) return [...symbols];
+  final shuffled = [...symbols];
+  final random = math.Random(_growthSeed(symbols));
+  for (var i = shuffled.length - 1; i > 0; i--) {
+    final j = random.nextInt(i + 1);
+    final swap = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = swap;
+  }
+  return shuffled.take(rupeeGrowthSymbolLimit).toList()..sort();
+}
+
+int _growthSeed(List<String> symbols) {
+  var hash = 17;
+  for (final symbol in symbols) {
+    for (final code in symbol.codeUnits) {
+      hash = 0x1fffffff & (hash * 31 + code);
+    }
+    hash = 0x1fffffff & (hash * 31 + 1);
+  }
+  return hash == 0 ? 1 : hash;
+}
+
 bool _marketOpen(
   List<String> symbols,
   Map<String, Map<DateTime, double>> marks,

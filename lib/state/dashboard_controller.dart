@@ -101,6 +101,10 @@ class DashboardController extends ChangeNotifier {
     );
   }
 
+  /// One rupee in each symbol from its first buy. Expert only draws this.
+  RupeeGrowthReport get rupeeGrowth =>
+      rupeeGrowthSeries(buys: buys, prices: prices, today: today);
+
   ExpertRun? _worthPlan() {
     if (!expert || !showsWorth) return null;
     final saved = run;

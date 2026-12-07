@@ -849,6 +849,119 @@ void main() {
     expect(points.last.worth, 450);
   });
 
+  test('one rupee grows by each day close divided by its open', () {
+    final friday = DateTime(2026, 12, 4);
+    final monday = DateTime(2026, 12, 7);
+    final report = rupeeGrowthSeries(
+      buys: [
+        buy('AAA', friday, shares: 40),
+        buy('AAA', monday, shares: 5),
+        buy('BBB', monday),
+      ],
+      prices: {
+        'AAA': [
+          ohlc(friday, 100, 100, 110, 110),
+          ohlc(monday, 200, 200, 220, 220),
+        ],
+        'BBB': [ohlc(monday, 50, 50, 40, 40)],
+      },
+      today: monday,
+    );
+    expect(report.omitted, 0);
+    expect(report.dates, [
+      friday,
+      DateTime(2026, 12, 5),
+      DateTime(2026, 12, 6),
+      monday,
+    ]);
+    final aaa = report.lines.firstWhere((line) => line.symbol == 'AAA');
+    expect(aaa.values[0], closeTo(1.1, 1e-9));
+    expect(aaa.values[1], closeTo(1.1, 1e-9));
+    expect(aaa.values[2], closeTo(1.1, 1e-9));
+    expect(aaa.values[3], closeTo(1.21, 1e-9));
+    final bbb = report.lines.firstWhere((line) => line.symbol == 'BBB');
+    expect(bbb.values.sublist(0, 3), [null, null, null]);
+    expect(bbb.values[3], closeTo(0.8, 1e-9));
+  });
+
+  test('a missing open or close keeps the previous rupee', () {
+    final friday = DateTime(2026, 12, 4);
+    final report = rupeeGrowthSeries(
+      buys: [buy('AAA', friday)],
+      prices: {
+        'AAA': [
+          ohlc(friday, 100, 100, 110, 110),
+          DailyBar(date: DateTime(2026, 12, 7), open: null, close: 50),
+          DailyBar(date: DateTime(2026, 12, 8), open: 0, close: 80),
+          DailyBar(date: DateTime(2026, 12, 9), open: 80, close: null),
+        ],
+      },
+      today: DateTime(2026, 12, 9),
+    );
+    expect(report.lines.single.values.last, closeTo(1.1, 1e-9));
+    expect(report.dates.length, 6);
+  });
+
+  test('a buy on a closed day starts on the next session', () {
+    final monday = DateTime(2026, 12, 7);
+    final report = rupeeGrowthSeries(
+      buys: [buy('AAA', DateTime(2026, 12, 5))],
+      prices: {
+        'AAA': [
+          ohlc(DateTime(2026, 12, 4), 10, 10, 99, 99),
+          ohlc(monday, 20, 20, 30, 30),
+        ],
+      },
+      today: monday,
+    );
+    expect(report.dates, [monday]);
+    expect(report.lines.single.values.single, closeTo(1.5, 1e-9));
+  });
+
+  test('a symbol with no open and close is left out', () {
+    final report = rupeeGrowthSeries(
+      buys: [buy('AAA', DateTime(2026, 12, 4))],
+      prices: {
+        'AAA': [DailyBar(date: DateTime(2026, 12, 4), open: 10)],
+      },
+      today: DateTime(2026, 12, 7),
+    );
+    expect(report.lines, isEmpty);
+    expect(report.omitted, 0);
+  });
+
+  test('more than 14 symbols keeps the same 14', () {
+    final day = DateTime(2026, 12, 4);
+    final symbols = [
+      for (var i = 0; i < 15; i++) 'S${i.toString().padLeft(2, '0')}',
+    ];
+    final first = rupeeGrowthSeries(
+      buys: [for (final symbol in symbols) buy(symbol, day)],
+      prices: {
+        for (final symbol in symbols) symbol: [ohlc(day, 10, 10, 11, 11)],
+      },
+      today: day,
+    );
+    final second = rupeeGrowthSeries(
+      buys: [for (final symbol in symbols) buy(symbol, day)],
+      prices: {
+        for (final symbol in symbols) symbol: [ohlc(day, 10, 10, 11, 11)],
+      },
+      today: day,
+    );
+    expect(first.omitted, 1);
+    expect(first.lines, hasLength(14));
+    expect(
+      first.lines.map((line) => line.symbol).toList(),
+      second.lines.map((line) => line.symbol).toList(),
+    );
+    final kept = first.lines.map((line) => line.symbol).toList();
+    expect(kept, [...kept]..sort());
+    expect(symbols.toSet().containsAll(kept), isTrue);
+    expect(kept.toSet(), isNot(symbols.take(14).toSet()));
+    expect(first.lines.first.values.single, closeTo(1.1, 1e-9));
+  });
+
   test('an older trigger note supplies the buy price', () {
     final noted = triggerBuy(
       'ITC',
