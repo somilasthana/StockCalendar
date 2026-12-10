@@ -279,6 +279,12 @@ void main() {
     expect(find.text(monthTitle(dateOnly(DateTime.now()))), findsOneWidget);
     expect(find.text('Portfolio Choice'), findsOneWidget);
     expect(find.text('My Portfolio'), findsOneWidget);
+    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Retro'), findsOneWidget);
+    expect(find.text('Export'), findsOneWidget);
+    expect(find.byIcon(Icons.insights_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.history), findsOneWidget);
+    expect(find.byIcon(Icons.download), findsOneWidget);
   });
 
   testWidgets('personal menu opens expert and trigger landing pages', (
@@ -303,9 +309,9 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Auto Trigger'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Portfolio View'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Import'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Export'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Dashboard'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Retro'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Export'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Dashboard'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Retro'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Month'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Week'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Day'), findsNothing);

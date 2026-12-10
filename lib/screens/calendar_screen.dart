@@ -8,6 +8,8 @@ import '../logic/dates.dart';
 import '../logic/export_buys.dart';
 import '../logic/import_buys.dart';
 import '../logic/recurrence.dart';
+import '../screens/dashboard_screen.dart';
+import '../screens/ledger_screen.dart';
 import '../services/save_export.dart';
 import '../state/auth_controller.dart';
 import '../state/calendar_controller.dart';
@@ -16,6 +18,7 @@ import '../widgets/day_list_sheet.dart';
 import '../widgets/day_view.dart';
 import '../widgets/import_save_dialog.dart';
 import '../widgets/month_view.dart';
+import '../widgets/portfolio_action_bar.dart';
 import '../widgets/portfolio_bar.dart';
 import '../widgets/side_menu.dart';
 import '../widgets/week_view.dart';
@@ -298,8 +301,22 @@ class _CalendarScreenState extends State<CalendarScreen>
       drawer: SideMenu(
         email: auth.email ?? '',
         onImport: () => importPersonalBuys(context),
-        onExport: () => exportPersonalBuys(context),
         onReset: () => confirmResetPersonalCalendar(context),
+      ),
+      bottomNavigationBar: PortfolioActionBar(
+        onDashboard: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const DashboardScreen()),
+          );
+        },
+        onRetro: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LedgerScreen()),
+          );
+        },
+        onExport: () => exportPersonalBuys(context),
       ),
       floatingActionButton: weekend
           ? null

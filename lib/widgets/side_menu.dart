@@ -3,8 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../expertpick/expert_calendar_scope.dart';
 import '../screens/account_screen.dart';
-import '../screens/dashboard_screen.dart';
-import '../screens/ledger_screen.dart';
 import '../state/calendar_controller.dart';
 import '../state/theme_controller.dart';
 import '../triggertool/trigger_landing_screen.dart';
@@ -14,7 +12,6 @@ class SideMenu extends StatelessWidget {
     super.key,
     required this.email,
     required this.onImport,
-    required this.onExport,
     required this.onReset,
     this.onSelectView,
     this.showReset = false,
@@ -22,7 +19,6 @@ class SideMenu extends StatelessWidget {
 
   final String email;
   final VoidCallback onImport;
-  final VoidCallback onExport;
   final VoidCallback onReset;
 
   /// Set on the landing page, where choosing a view also opens the calendar.
@@ -96,54 +92,6 @@ class SideMenu extends StatelessWidget {
                 onTap: () {
                   Navigator.pop(context);
                   onImport();
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                leading: const Icon(Icons.download),
-                title: const Text('Export'),
-                onTap: () {
-                  Navigator.pop(context);
-                  onExport();
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                leading: const Icon(Icons.insights_outlined),
-                title: const Text('Dashboard'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const DashboardScreen()),
-                  );
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                leading: const Icon(Icons.history),
-                title: const Text('Retro'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const LedgerScreen()),
-                  );
                 },
               ),
             ),

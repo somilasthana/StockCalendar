@@ -21,6 +21,7 @@ const pricePathBorder = Color(0xFF0F9D8A);
 const againstAverageBorder = Color(0xFFE4537C);
 const portfolioWorthBorder = Color(0xFF3D7DFF);
 const rupeeGrowthBorder = Color(0xFFB45309);
+const maxDrawdownBorder = Color(0xFFB42318);
 
 Color chartSurface(Brightness brightness, ColorScheme scheme) {
   return brightness == Brightness.light ? Colors.white : scheme.surface;

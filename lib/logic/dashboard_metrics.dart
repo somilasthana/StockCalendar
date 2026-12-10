@@ -784,26 +784,11 @@ RupeeGrowthReport rupeeGrowthSeries({
   required DateTime today,
 }) {
   final end = dateOnly(today);
-  final eligible = <_GrowthStock>[];
-  for (final symbol in symbolsOf(buys)) {
-    final first = firstBuyOf(buys, symbol);
-    if (first == null || first.isAfter(end)) continue;
-    final factors = <DateTime, double>{};
-    for (final bar in prices[symbol] ?? const <DailyBar>[]) {
-      final date = dateOnly(bar.date);
-      if (date.isBefore(first) || date.isAfter(end)) continue;
-      final factor = _openToClose(bar);
-      if (factor == null) continue;
-      factors[date] = factor;
-    }
-    if (factors.isEmpty) continue;
-    var start = first;
-    while (!factors.containsKey(start) && !start.isAfter(end)) {
-      start = addDays(start, 1);
-    }
-    if (!factors.containsKey(start)) continue;
-    eligible.add(_GrowthStock(symbol: symbol, start: start, factors: factors));
-  }
+  final eligible = _eligibleGrowthStocks(
+    buys: buys,
+    prices: prices,
+    today: end,
+  );
   if (eligible.isEmpty) {
     return const RupeeGrowthReport(dates: [], lines: [], omitted: 0);
   }
@@ -873,6 +858,41 @@ class RupeeGrowthLine {
   final List<double?> values;
 }
 
+/// Worst percent drop of each symbol's rupee line from its running peak.
+///
+/// The line is the same one drawn on Growth of Rs 1. Every symbol with a
+/// line is included. Rows run from the largest drop to a flat 0.0.
+List<DrawdownRow> maxDrawdownRows({
+  required List<DayBuy> buys,
+  required Map<String, List<DailyBar>> prices,
+  required DateTime today,
+}) {
+  final end = dateOnly(today);
+  final rows = [
+    for (final stock in _eligibleGrowthStocks(
+      buys: buys,
+      prices: prices,
+      today: end,
+    ))
+      DrawdownRow(symbol: stock.symbol, percent: _maxDrawdownPercent(stock)),
+  ];
+  rows.sort((a, b) {
+    final byPercent = a.percent.compareTo(b.percent);
+    if (byPercent != 0) return byPercent;
+    return a.symbol.compareTo(b.symbol);
+  });
+  return rows;
+}
+
+class DrawdownRow {
+  const DrawdownRow({required this.symbol, required this.percent});
+
+  final String symbol;
+
+  /// One decimal. Zero when the rupee never fell below a peak. Otherwise negative.
+  final double percent;
+}
+
 class _GrowthStock {
   const _GrowthStock({
     required this.symbol,
@@ -883,6 +903,54 @@ class _GrowthStock {
   final String symbol;
   final DateTime start;
   final Map<DateTime, double> factors;
+}
+
+List<_GrowthStock> _eligibleGrowthStocks({
+  required List<DayBuy> buys,
+  required Map<String, List<DailyBar>> prices,
+  required DateTime today,
+}) {
+  final end = dateOnly(today);
+  final eligible = <_GrowthStock>[];
+  for (final symbol in symbolsOf(buys)) {
+    final first = firstBuyOf(buys, symbol);
+    if (first == null || first.isAfter(end)) continue;
+    final factors = <DateTime, double>{};
+    for (final bar in prices[symbol] ?? const <DailyBar>[]) {
+      final date = dateOnly(bar.date);
+      if (date.isBefore(first) || date.isAfter(end)) continue;
+      final factor = _openToClose(bar);
+      if (factor == null) continue;
+      factors[date] = factor;
+    }
+    if (factors.isEmpty) continue;
+    var start = first;
+    while (!factors.containsKey(start) && !start.isAfter(end)) {
+      start = addDays(start, 1);
+    }
+    if (!factors.containsKey(start)) continue;
+    eligible.add(_GrowthStock(symbol: symbol, start: start, factors: factors));
+  }
+  return eligible;
+}
+
+/// Smallest value of `level / running peak − 1`, as a percent to one decimal.
+double _maxDrawdownPercent(_GrowthStock stock) {
+  final days = stock.factors.keys.toList()..sort();
+  double? level;
+  var peak = 0.0;
+  var worst = 0.0;
+  for (final date in days) {
+    if (date.isBefore(stock.start)) continue;
+    final factor = stock.factors[date];
+    if (factor == null) continue;
+    final next = level == null ? factor : level * factor;
+    level = next;
+    if (next > peak) peak = next;
+    final drop = next / peak - 1;
+    if (drop < worst) worst = drop;
+  }
+  return (worst * 1000).round() / 10;
 }
 
 /// Close divided by open. A missing, zero, or negative price is not a session.

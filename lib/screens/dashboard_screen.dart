@@ -14,6 +14,7 @@ import '../widgets/dashboard/frequency_donut.dart';
 import '../widgets/dashboard/price_histogram.dart';
 import '../widgets/dashboard/price_line_chart.dart';
 import '../widgets/dashboard/range_column_chart.dart';
+import '../widgets/dashboard/drawdown_table.dart';
 import '../widgets/dashboard/rupee_growth_chart.dart';
 import '../widgets/dashboard/worth_line_chart.dart';
 
@@ -228,7 +229,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             borderColor: portfolioWorthBorder,
                             child: _worthBody(_dashboard),
                           ),
-                        if (widget.expert)
+                        if (!widget.trigger) ...[
                           DashboardCard(
                             title: 'Growth of Rs 1',
                             caption:
@@ -236,6 +237,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             borderColor: rupeeGrowthBorder,
                             child: _growthBody(_dashboard),
                           ),
+                          DashboardCard(
+                            title: 'Maximum Drawdown',
+                            caption:
+                                'This table shows the maximum drawdown, the largest percent loss from a peak, based on these price moves. A larger drawdown means higher volatility.',
+                            borderColor: maxDrawdownBorder,
+                            child: _drawdownBody(_dashboard),
+                          ),
+                        ],
                       ],
                     ),
             ),
@@ -503,6 +512,18 @@ Widget _growthBody(DashboardController dashboard) {
     );
   }
   return RupeeGrowthChart(report: report);
+}
+
+Widget _drawdownBody(DashboardController dashboard) {
+  final rows = dashboard.drawdowns;
+  if (dashboard.loading && rows.isEmpty) return const ChartWaiting();
+  if (rows.isEmpty) {
+    return const SizedBox(
+      height: 120,
+      child: Center(child: Text('No prices for this table.')),
+    );
+  }
+  return DrawdownTable(rows: rows);
 }
 
 Widget _holdingDonut(DashboardController dashboard) {

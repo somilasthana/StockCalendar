@@ -55,7 +55,6 @@ class _PersonalLandingScreenState extends State<PersonalLandingScreen> {
           drawer: SideMenu(
             email: auth.email ?? '',
             onImport: () => importPersonalBuys(context),
-            onExport: () => exportPersonalBuys(context),
             onReset: () => confirmResetPersonalCalendar(context),
             onSelectView: (view) => openPersonalCalendar(context, view),
           ),

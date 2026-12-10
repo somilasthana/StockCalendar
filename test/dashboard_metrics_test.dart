@@ -962,6 +962,68 @@ void main() {
     expect(first.lines.first.values.single, closeTo(1.1, 1e-9));
   });
 
+  test('max drawdown is the worst drop from the rupee peak', () {
+    final friday = DateTime(2026, 12, 4);
+    final monday = DateTime(2026, 12, 7);
+    final rows = maxDrawdownRows(
+      buys: [
+        buy('AAA', friday, shares: 40),
+        buy('BBB', friday),
+        buy('CCC', friday),
+        buy('DDD', friday),
+      ],
+      prices: {
+        'AAA': [
+          ohlc(friday, 100, 100, 140, 140),
+          ohlc(monday, 140, 100, 140, 105),
+          ohlc(DateTime(2026, 12, 8), 105, 100, 220, 210),
+        ],
+        'BBB': [ohlc(friday, 100, 100, 110, 110)],
+        'CCC': [
+          ohlc(friday, 100, 90, 100, 100),
+          ohlc(monday, 100, 80, 100, 90),
+        ],
+        'DDD': [ohlc(friday, 50, 50, 60, 60)],
+        'EEE': [DailyBar(date: friday, open: 10)],
+      },
+      today: DateTime(2026, 12, 8),
+    );
+    expect(rows.map((row) => row.symbol).toList(), ['AAA', 'CCC', 'BBB', 'DDD']);
+    expect(rows[0].percent, -25);
+    expect(rows[1].percent, -10);
+    expect(rows[2].percent, 0);
+    expect(rows[3].percent, 0);
+  });
+
+  test('max drawdown rounds to one decimal and keeps every symbol', () {
+    final day = DateTime(2026, 12, 4);
+    final next = DateTime(2026, 12, 7);
+    final rounded = maxDrawdownRows(
+      buys: [buy('ZZZ', day)],
+      prices: {
+        'ZZZ': [
+          ohlc(day, 100, 100, 100, 100),
+          ohlc(next, 10000, 8000, 10000, 8994),
+        ],
+      },
+      today: next,
+    );
+    expect(rounded.single.percent, -10.1);
+
+    final symbols = [
+      for (var i = 0; i < 15; i++) 'S${i.toString().padLeft(2, '0')}',
+    ];
+    final rows = maxDrawdownRows(
+      buys: [for (final symbol in symbols) buy(symbol, day)],
+      prices: {
+        for (final symbol in symbols) symbol: [ohlc(day, 10, 10, 11, 11)],
+      },
+      today: day,
+    );
+    expect(rows, hasLength(15));
+    expect(rows.every((row) => row.percent == 0), isTrue);
+  });
+
   test('an older trigger note supplies the buy price', () {
     final noted = triggerBuy(
       'ITC',
