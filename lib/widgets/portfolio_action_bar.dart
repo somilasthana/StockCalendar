@@ -75,15 +75,12 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
+    return TextButton(
+      style: TextButton.styleFrom(
         foregroundColor: color,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        side: BorderSide(color: color),
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
       onPressed: onPressed,
       child: Row(

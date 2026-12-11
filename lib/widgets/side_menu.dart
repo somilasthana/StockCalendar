@@ -87,8 +87,8 @@ class SideMenu extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(28),
                 ),
-                leading: const Icon(Icons.upload_file),
-                title: const Text('Import'),
+                leading: const Icon(Icons.create_new_folder_outlined),
+                title: const Text('New Portfolio'),
                 onTap: () {
                   Navigator.pop(context);
                   onImport();

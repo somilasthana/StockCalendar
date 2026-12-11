@@ -1,6 +1,17 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stock_calendar/expertpick/memory_series_repository.dart';
 import 'package:stock_calendar/logic/ledger.dart';
 import 'package:stock_calendar/models/buy_series.dart';
+import 'package:stock_calendar/models/daily_bar.dart';
+import 'package:stock_calendar/screens/ledger_screen.dart';
+import 'package:stock_calendar/services/notification_service.dart';
+import 'package:stock_calendar/services/yahoo_price_service.dart';
+import 'package:stock_calendar/state/calendar_controller.dart';
 
 BuySeries buy({
   required String id,
@@ -205,4 +216,86 @@ void main() {
     );
     expect(rows, isEmpty);
   });
+
+  testWidgets('retro shows the price movement chart under the notes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final calendar = CalendarController(prefs, NotificationService());
+    addTearDown(calendar.dispose);
+    final repo = MemorySeriesRepository();
+    await calendar.bindIsolated(repo);
+    await Future<void>.microtask(() {});
+    await repo.saveNew(
+      buy(
+        id: 'aaa',
+        symbol: 'AAA',
+        anchor: DateTime(2026, 12, 4),
+        notes: 'Bought the dip',
+      ),
+    );
+    await Future<void>.microtask(() {});
+    final prices = _Prices([
+      DailyBar(date: DateTime(2026, 12, 4), close: 100),
+      DailyBar(date: DateTime(2026, 12, 7), close: 110),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<CalendarController>.value(
+          value: calendar,
+          child: LedgerScreen(
+            priceService: prices,
+            clock: () => DateTime(2026, 12, 7),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Decision Text'), findsNothing);
+    expect(find.text('Price Movement'), findsNothing);
+
+    tester
+        .widget<DropdownButtonFormField<String>>(
+          find.byType(DropdownButtonFormField<String>),
+        )
+        .onChanged!
+        .call('AAA');
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(find.text('Decision Text'), findsOneWidget);
+    expect(find.text('Bought the dip'), findsOneWidget);
+    expect(find.text('Price Movement'), findsOneWidget);
+    expect(
+      find.text(
+        'Closing price from the first buy through the latest trading day, including days with no buy.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Solid — planned buy'), findsOneWidget);
+    expect(find.text('Hollow — no buy that day'), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsOneWidget);
+  });
+}
+
+class _Prices extends YahooPriceService {
+  _Prices(this.bars)
+    : super(client: MockClient((_) async => http.Response('', 200)));
+
+  final List<DailyBar> bars;
+
+  @override
+  Future<List<DailyBar>> load(
+    String symbol, {
+    required DateTime from,
+    required DateTime to,
+    bool refresh = false,
+  }) async {
+    return bars;
+  }
 }

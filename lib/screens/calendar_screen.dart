@@ -8,6 +8,7 @@ import '../logic/dates.dart';
 import '../logic/export_buys.dart';
 import '../logic/import_buys.dart';
 import '../logic/recurrence.dart';
+import '../models/saved_portfolio.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/ledger_screen.dart';
 import '../services/save_export.dart';
@@ -18,16 +19,60 @@ import '../widgets/day_list_sheet.dart';
 import '../widgets/day_view.dart';
 import '../widgets/import_save_dialog.dart';
 import '../widgets/month_view.dart';
+import '../widgets/new_portfolio_dialog.dart';
 import '../widgets/portfolio_action_bar.dart';
 import '../widgets/portfolio_bar.dart';
 import '../widgets/side_menu.dart';
 import '../widgets/week_view.dart';
 import '../widgets/year_view.dart';
 
+/// New Portfolio from the menu. A blank portfolio opens an empty calendar
+/// under the typed name. Import uses the same file flow as the landing page.
+Future<void> openNewPortfolio(BuildContext context) async {
+  final auth = context.read<AuthController>();
+  final calendar = context.read<CalendarController>();
+  await calendar.bind(uid: auth.uid, firebase: auth.firebaseActive);
+  if (!context.mounted) return;
+
+  final request = await showNewPortfolioDialog(context);
+  if (request == null || !context.mounted) return;
+  if (request.action == NewPortfolioAction.import) {
+    await importPersonalBuys(context, portfolioName: request.name);
+    return;
+  }
+  await _createBlankPortfolio(context, request.name);
+}
+
+Future<void> _createBlankPortfolio(BuildContext context, String name) async {
+  final calendar = context.read<CalendarController>();
+  final match = matchedPortfolioName(calendar.portfolioNames, name);
+  var savedName = name;
+  if (match != null) {
+    final replace = await _confirmReplacePortfolio(context, match);
+    if (replace != true || !context.mounted) return;
+    savedName = match;
+  }
+  final error = await calendar.storeImportedPortfolio(
+    name: savedName,
+    buys: const [],
+  );
+  if (!context.mounted) return;
+  if (error != null) {
+    await _showNotice(context, 'New Portfolio', error);
+    return;
+  }
+  _showPersonalCalendar(context);
+}
+
 /// Opens the same JSON picker as Import. Returns true when buys were saved
 /// into a portfolio. The calendar opens on that portfolio when this is not
 /// already the calendar screen.
-Future<bool> importPersonalBuys(BuildContext context) async {
+///
+/// [portfolioName] skips the second name prompt. New Portfolio already asked.
+Future<bool> importPersonalBuys(
+  BuildContext context, {
+  String? portfolioName,
+}) async {
   final auth = context.read<AuthController>();
   final calendar = context.read<CalendarController>();
   await calendar.bind(uid: auth.uid, firebase: auth.firebaseActive);
@@ -57,11 +102,24 @@ Future<bool> importPersonalBuys(BuildContext context) async {
   }
   if (!context.mounted) return false;
 
-  final name = await showImportSaveDialog(
-    context,
-    summary: describeImport(result),
-    names: calendar.portfolioNames,
-  );
+  final preset = portfolioName?.trim();
+  final String? name;
+  if (preset != null && preset.isNotEmpty) {
+    final match = matchedPortfolioName(calendar.portfolioNames, preset);
+    if (match != null) {
+      final replace = await _confirmReplacePortfolio(context, match);
+      if (replace != true || !context.mounted) return false;
+      name = match;
+    } else {
+      name = preset;
+    }
+  } else {
+    name = await showImportSaveDialog(
+      context,
+      summary: describeImport(result),
+      names: calendar.portfolioNames,
+    );
+  }
   if (name == null || !context.mounted) return false;
   final saveError = await calendar.storeImportedPortfolio(
     name: name,
@@ -72,16 +130,44 @@ Future<bool> importPersonalBuys(BuildContext context) async {
     await _showNotice(context, 'Import and Save', saveError);
     return false;
   }
-  if (ModalRoute.of(context)?.settings.name != '/calendar') {
-    calendar.show(CalendarView.month);
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/calendar'),
-        builder: (_) => const CalendarScreen(),
-      ),
-    );
+  if (preset != null && preset.isNotEmpty) {
+    await _showNotice(context, 'Import', describeImport(result));
+    if (!context.mounted) return true;
   }
+  _showPersonalCalendar(context);
   return true;
+}
+
+void _showPersonalCalendar(BuildContext context) {
+  if (ModalRoute.of(context)?.settings.name == '/calendar') return;
+  context.read<CalendarController>().show(CalendarView.month);
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/calendar'),
+      builder: (_) => const CalendarScreen(),
+    ),
+  );
+}
+
+Future<bool> _confirmReplacePortfolio(BuildContext context, String name) async {
+  final replace = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Replace buys'),
+      content: Text('This will replace the buys saved in $name.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('No'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Yes'),
+        ),
+      ],
+    ),
+  );
+  return replace == true;
 }
 
 Future<void> exportPersonalBuys(BuildContext context) async {
@@ -300,7 +386,7 @@ class _CalendarScreenState extends State<CalendarScreen>
       ),
       drawer: SideMenu(
         email: auth.email ?? '',
-        onImport: () => importPersonalBuys(context),
+        onImport: () => openNewPortfolio(context),
         onReset: () => confirmResetPersonalCalendar(context),
       ),
       bottomNavigationBar: PortfolioActionBar(

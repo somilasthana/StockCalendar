@@ -54,7 +54,7 @@ class _PersonalLandingScreenState extends State<PersonalLandingScreen> {
           backgroundColor: _mint,
           drawer: SideMenu(
             email: auth.email ?? '',
-            onImport: () => importPersonalBuys(context),
+            onImport: () => openNewPortfolio(context),
             onReset: () => confirmResetPersonalCalendar(context),
             onSelectView: (view) => openPersonalCalendar(context, view),
           ),

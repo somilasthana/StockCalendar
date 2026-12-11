@@ -308,7 +308,8 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Expert Pick'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Auto Trigger'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Portfolio View'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Import'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'New Portfolio'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Import'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Export'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Dashboard'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Retro'), findsNothing);
@@ -531,6 +532,58 @@ void main() {
     expect(find.text('Happy Investing,'), findsOneWidget);
     expect(find.text('Personal Stock Calendar').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Menu').hitTestable(), findsNothing);
+  });
+
+  testWidgets('new portfolio opens a blank calendar with that name', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await register(tester);
+    final start = find.text("Let's Get Started");
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Personal Stock Calendar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    tester.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.widgetWithText(ListTile, 'New Portfolio'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('New Portfolio'), findsOneWidget);
+    final blank = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Create a blank portfolio'),
+    );
+    expect(blank.onPressed, isNull);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Import a portfolio'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Growth',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Create a blank portfolio'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Portfolio Choice'), findsOneWidget);
+    expect(find.text('Growth'), findsOneWidget);
+    expect(find.text(monthTitle(dateOnly(DateTime.now()))), findsOneWidget);
   });
 
   testWidgets('wrong secret key stays on registration', (tester) async {

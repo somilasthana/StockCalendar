@@ -15,6 +15,7 @@ class PriceLineChart extends StatelessWidget {
     required this.symbolName,
     required this.points,
     required this.onSelected,
+    this.showSymbolPicker = true,
   });
 
   final List<String> symbols;
@@ -22,6 +23,9 @@ class PriceLineChart extends StatelessWidget {
   final String symbolName;
   final List<LinePoint> points;
   final ValueChanged<String> onSelected;
+
+  /// Retro already chooses the symbol, so it hides this dropdown.
+  final bool showSymbolPicker;
 
   @override
   Widget build(BuildContext context) {
@@ -31,16 +35,17 @@ class PriceLineChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButton<String>(
-          value: selected,
-          items: [
-            for (final symbol in symbols)
-              DropdownMenuItem(value: symbol, child: Text(symbol)),
-          ],
-          onChanged: (value) {
-            if (value != null) onSelected(value);
-          },
-        ),
+        if (showSymbolPicker)
+          DropdownButton<String>(
+            value: selected,
+            items: [
+              for (final symbol in symbols)
+                DropdownMenuItem(value: symbol, child: Text(symbol)),
+            ],
+            onChanged: (value) {
+              if (value != null) onSelected(value);
+            },
+          ),
         if (symbolName.isNotEmpty && symbolName != selected)
           Text(
             symbolName,

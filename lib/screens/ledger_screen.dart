@@ -3,13 +3,24 @@ import 'package:provider/provider.dart';
 
 import '../logic/dates.dart';
 import '../logic/ledger.dart';
+import '../models/buy_series.dart';
+import '../services/yahoo_price_service.dart';
 import '../state/calendar_controller.dart';
+import '../state/dashboard_controller.dart';
+import '../widgets/dashboard/dashboard_style.dart';
+import '../widgets/dashboard/price_line_chart.dart';
 
 const _green = Color(0xFF188038);
 const _greenDark = Color(0xFF81C995);
 
 class LedgerScreen extends StatefulWidget {
-  const LedgerScreen({super.key});
+  const LedgerScreen({super.key, this.priceService, this.clock});
+
+  /// Price source for tests. Production loads Yahoo.
+  final YahooPriceService? priceService;
+
+  /// Clock for the latest price. Tests pin this. Production uses now.
+  final DateTime Function()? clock;
 
   @override
   State<LedgerScreen> createState() => _LedgerScreenState();
@@ -17,6 +28,51 @@ class LedgerScreen extends StatefulWidget {
 
 class _LedgerScreenState extends State<LedgerScreen> {
   String? _symbol;
+  late final YahooPriceService _prices;
+  late final DashboardController _dashboard;
+  CalendarController? _calendar;
+
+  @override
+  void initState() {
+    super.initState();
+    _prices = widget.priceService ?? YahooPriceService();
+    _dashboard = DashboardController(
+      priceService: _prices,
+      clock: widget.clock,
+    )..addListener(_rebuild);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _calendar = context.read<CalendarController>()..addListener(_onCalendar);
+      _onCalendar();
+    });
+  }
+
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  void _onCalendar() {
+    _loadSelected();
+  }
+
+  void _loadSelected() {
+    final calendar = _calendar;
+    final symbol = _symbol;
+    if (calendar == null || symbol == null) return;
+    final series = [
+      for (final item in calendar.series)
+        if (normalizeSymbol(item.symbol) == symbol) item,
+    ];
+    _dashboard.sync(series);
+  }
+
+  @override
+  void dispose() {
+    _calendar?.removeListener(_onCalendar);
+    _dashboard.dispose();
+    _prices.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +122,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
                   ],
                   onChanged: symbols.isEmpty
                       ? null
-                      : (value) => setState(() => _symbol = value),
+                      : (value) {
+                          setState(() => _symbol = value);
+                          _loadSelected();
+                        },
                   decoration: const InputDecoration(
                     border: OutlineInputBorder(),
                     contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -96,30 +155,29 @@ class _LedgerScreenState extends State<LedgerScreen> {
               ),
             ),
             Expanded(
-              child: rows.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'No buy dates through today.',
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          height: 1.35,
-                        ),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                children: [
+                  if (rows.isEmpty)
+                    Text(
+                      'No buy dates through today.',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.35,
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: rows.length,
-                      itemBuilder: (context, index) {
-                        return _TimelineTile(
-                          dateLabel: ledgerDateLabel(rows[index].date),
-                          text: rows[index].text,
-                          color: green,
-                          isFirst: index == 0,
-                          isLast: index == rows.length - 1,
-                        );
-                      },
-                    ),
+                  else
+                    for (var index = 0; index < rows.length; index++)
+                      _TimelineTile(
+                        dateLabel: ledgerDateLabel(rows[index].date),
+                        text: rows[index].text,
+                        color: green,
+                        isFirst: index == 0,
+                        isLast: index == rows.length - 1,
+                      ),
+                  _PriceMovement(symbol: selected, dashboard: _dashboard),
+                ],
+              ),
             ),
           ],
         ],
@@ -200,6 +258,49 @@ class _TimelineTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PriceMovement extends StatelessWidget {
+  const _PriceMovement({required this.symbol, required this.dashboard});
+
+  final String symbol;
+  final DashboardController dashboard;
+
+  @override
+  Widget build(BuildContext context) {
+    final bars = dashboard.prices[symbol];
+    final waiting =
+        !dashboard.started ||
+        (dashboard.loading && (bars == null || bars.isEmpty));
+    final points = dashboard.lineFor(symbol);
+    final error = dashboard.loadError;
+    return DashboardCard(
+      title: 'Price Movement',
+      caption:
+          'Closing price from the first buy through the latest trading day, including days with no buy.',
+      borderColor: pricePathBorder,
+      child: waiting
+          ? const ChartWaiting()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (error != null && points.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(error),
+                  ),
+                PriceLineChart(
+                  symbols: [symbol],
+                  selected: symbol,
+                  symbolName: dashboard.nameOf(symbol),
+                  points: points,
+                  onSelected: (_) {},
+                  showSymbolPicker: false,
+                ),
+              ],
+            ),
     );
   }
 }
