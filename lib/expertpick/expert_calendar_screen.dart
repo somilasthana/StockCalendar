@@ -259,7 +259,6 @@ void openExpertOpinion(
   List<bool> included = const [],
   String? strategy,
   String? amount,
-  bool immediate = false,
   Future<Map<String, Map<String, double>>> Function(
     List<ExpertStock> basket,
     DateTime from,
@@ -283,18 +282,6 @@ void openExpertOpinion(
       calendar: calendar,
       personal: personal,
     ),
-    onExpertPick: (menuContext) => reopenExpertOpinion(
-      menuContext,
-      imports: scripStore,
-      calendar: calendar,
-      personal: personal,
-    ),
-    onShowCalendar: (menuContext) => presentExpertCalendar(
-      menuContext,
-      imports: scripStore,
-      fromCalendar: false,
-      personal: personal,
-    ),
     onResetCalendar: resetExpertCalendar,
     initialIndex: index,
     initialIncluded: included,
@@ -303,59 +290,48 @@ void openExpertOpinion(
     prices: prices,
     clock: clock,
     store: store,
-    onCommitted: (commit) {
+    onOpenSaved: (next) {
       unawaited(
-        _openPerformance(
+        _openDestination(
           host,
-          commit: commit,
-          scrips: scrips,
+          next: next,
           calendar: calendar,
           personal: personal,
           imports: scripStore,
-          prices: prices,
-          clock: clock,
-          store: store,
+        ),
+      );
+    },
+    onCommitted: (commit, next) {
+      unawaited(
+        _openAfterCommit(
+          host,
+          commit: commit,
+          next: next,
+          calendar: calendar,
+          personal: personal,
+          imports: scripStore,
         ),
       );
     },
   );
-  final route = immediate
-      ? PageRouteBuilder<void>(
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-          pageBuilder: (_, _, _) => ChangeNotifierProvider<CalendarController>.value(
+  Navigator.of(host).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ChangeNotifierProvider<CalendarController>.value(
         value: calendar,
         child: screen,
       ),
-          transitionsBuilder: (_, _, _, child) => child,
-        )
-      : MaterialPageRoute<void>(
-          builder: (_) => ChangeNotifierProvider<CalendarController>.value(
-            value: calendar,
-            child: screen,
-          ),
-        );
-  Navigator.of(host).push(route);
+    ),
+  );
 }
 
-Future<void> _openPerformance(
+Future<void> _openAfterCommit(
   BuildContext host, {
   required ExpertOpinionCommit commit,
-  required List<ExpertScrip> scrips,
+  required ExpertOpinionNext next,
   required CalendarController calendar,
   CalendarController? personal,
   ExpertImportStore? imports,
-  Future<Map<String, Map<String, double>>> Function(
-    List<ExpertStock> basket,
-    DateTime from,
-    DateTime to,
-  )?
-  prices,
-  DateTime Function()? clock,
-  ExpertSimulationStore? store,
 }) async {
-  final navigator = Navigator.of(host);
-  if (navigator.canPop()) navigator.pop();
   if (!host.mounted) return;
   await showDialog<void>(
     context: host,
@@ -370,36 +346,44 @@ Future<void> _openPerformance(
     ),
   );
   if (!host.mounted) return;
-  openExpertOpinion(
+  await _openDestination(
     host,
-    scrips: scrips,
+    next: next,
     calendar: calendar,
     personal: personal,
     imports: imports,
-    index: commit.index,
-    included: commit.included,
-    strategy: commit.strategy,
-    amount: commit.amount,
-    immediate: true,
-    prices: prices,
-    clock: clock,
-    store: store,
   );
+}
+
+Future<void> _openDestination(
+  BuildContext host, {
+  required ExpertOpinionNext next,
+  required CalendarController calendar,
+  CalendarController? personal,
+  ExpertImportStore? imports,
+}) async {
+  if (!host.mounted) return;
+  final store = imports ?? ExpertImportStore();
+  final screen = next == ExpertOpinionNext.calendar
+      ? ExpertCalendarScreen(imports: store, personal: personal)
+      : DashboardScreen(
+          expert: true,
+          expertMenu: (menuContext) => ExpertSideMenu(
+            email: menuContext.read<AuthController>().email ?? '',
+            onImport: () => refreshExpertScrip(
+              menuContext,
+              imports: store,
+              calendar: calendar,
+              personal: personal,
+            ),
+            onReset: () => resetExpertCalendar(menuContext),
+          ),
+        );
   await Navigator.of(host).push(
     MaterialPageRoute<void>(
       builder: (_) => ChangeNotifierProvider<CalendarController>.value(
         value: calendar,
-        child: DashboardScreen(
-          expert: true,
-          onAddToPersonal: (host) => addRememberedExpertToPersonal(
-            host,
-            imports: imports ?? ExpertImportStore(),
-            personal: personal,
-            expert: calendar,
-            strategy: commit.strategy,
-            amountLabel: commit.amount,
-          ),
-        ),
+        child: screen,
       ),
     ),
   );
@@ -500,30 +484,6 @@ class ExpertCalendarScreen extends StatelessWidget {
           imports: imports,
           calendar: context.read<CalendarController>(),
           personal: personal,
-        ),
-        onExpertPick: () => reopenExpertOpinion(
-          context,
-          imports: imports,
-          calendar: context.read<CalendarController>(),
-          personal: personal,
-        ),
-        onShowCalendar: () => presentExpertCalendar(
-          context,
-          imports: imports,
-          fromCalendar: true,
-          personal: personal,
-        ),
-        onPersonal: () => addRememberedExpertToPersonal(
-          context,
-          imports: imports,
-          personal: personal,
-          expert: context.read<CalendarController>(),
-        ),
-        onAddToPersonal: (host) => addRememberedExpertToPersonal(
-          host,
-          imports: imports,
-          personal: personal,
-          expert: context.read<CalendarController>(),
         ),
         onReset: () => resetExpertCalendar(context),
       ),

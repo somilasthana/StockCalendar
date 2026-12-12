@@ -47,30 +47,6 @@ class ExpertLandingScreen extends StatelessWidget {
               calendar: context.read<CalendarController>(),
               personal: personal,
             ),
-            onExpertPick: () => reopenExpertOpinion(
-              context,
-              imports: imports,
-              calendar: context.read<CalendarController>(),
-              personal: personal,
-            ),
-            onShowCalendar: () => presentExpertCalendar(
-              context,
-              imports: imports,
-              fromCalendar: false,
-              personal: personal,
-            ),
-            onPersonal: () => addRememberedExpertToPersonal(
-              context,
-              imports: imports,
-              personal: personal,
-              expert: context.read<CalendarController>(),
-            ),
-            onAddToPersonal: (host) => addRememberedExpertToPersonal(
-              host,
-              imports: imports,
-              personal: personal,
-              expert: context.read<CalendarController>(),
-            ),
             onReset: () => resetExpertCalendar(context),
           ),
           body: Stack(

@@ -17,6 +17,7 @@ import 'package:stock_calendar/logic/dates.dart';
 import 'package:stock_calendar/models/expert_run.dart';
 import 'package:stock_calendar/expertpick/memory_series_repository.dart';
 import 'package:stock_calendar/models/buy_series.dart';
+import 'package:stock_calendar/screens/dashboard_screen.dart';
 import 'package:stock_calendar/services/notification_service.dart';
 import 'package:stock_calendar/state/auth_controller.dart';
 import 'package:stock_calendar/state/calendar_controller.dart';
@@ -206,10 +207,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    final add = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, expertPerformanceLabel),
-    );
-    add.onPressed!.call();
+    await tester.tap(find.widgetWithText(TextButton, 'Dashboard'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(
@@ -236,35 +234,33 @@ void main() {
         .openDrawer();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.widgetWithText(ListTile, 'Expert Pick'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Expert Pick'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Refresh Scrip'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Show Calendar'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Add to Personal Calendar'),
-      80,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(
-      find.widgetWithText(ListTile, 'Add to Personal Calendar'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(ListTile, 'Show Calendar'), findsNothing);
+    expect(find.text('Add to Personal Calendar'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Dashboard'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Export'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Month'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Reset Calendar'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Retro'), findsNothing);
     expect(find.widgetWithText(ListTile, 'Import'), findsNothing);
-    await tester.ensureVisible(find.widgetWithText(ListTile, 'Expert Pick'));
-    await tester.tap(find.widgetWithText(ListTile, 'Expert Pick'));
+    tester
+        .state<ScaffoldState>(
+          find.descendant(of: landing, matching: find.byType(Scaffold)),
+        )
+        .closeDrawer();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Listen to Investment Advisor'));
+    await _until(tester, _expertOpinionTitle);
+    await tester.tap(find.widgetWithText(TextButton, 'Expert Pick'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(
-      find.text('Need Refresh Expert Scrip Added to Calendar?'),
+      find.text('Listen to Investment Advisor').hitTestable(),
       findsNothing,
     );
-    expect(find.text('Default Scrip'), findsOneWidget);
+    expect(_expertOpinionTitle, findsOneWidget);
   });
 
   testWidgets('leaving the empty expert prompt returns home', (tester) async {
@@ -396,7 +392,7 @@ void main() {
     );
 
     await _choosePlan(tester);
-    await tester.tap(find.widgetWithText(FilledButton, expertPerformanceLabel));
+    await tester.tap(find.widgetWithText(TextButton, 'Calendar'));
     await tester.pumpAndSettle();
 
     expect(find.text('Select a starting date for this scrip'), findsOneWidget);
@@ -406,7 +402,8 @@ void main() {
 
     expect(find.text('Select a starting date for this scrip'), findsNothing);
     expect(priced, isFalse);
-    expect(find.text(expertPerformanceLabel), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
+    expect(find.byType(ExpertCalendarScreen), findsNothing);
   });
 
   testWidgets('buys start on the chosen date, not the published date', (
@@ -434,7 +431,7 @@ void main() {
     );
 
     await _choosePlan(tester);
-    await tester.tap(find.widgetWithText(FilledButton, expertPerformanceLabel));
+    await tester.tap(find.widgetWithText(TextButton, 'Dashboard'));
     await tester.pumpAndSettle();
 
     expect(find.text('Select a starting date for this scrip'), findsOneWidget);
@@ -463,7 +460,7 @@ void main() {
       '2026-11-23',
       '2026-11-24',
     ]);
-    expect(find.text(expertPerformanceLabel), findsNothing);
+    expect(_expertOpinionTitle, findsNothing);
   });
 
   testWidgets('stock switches share one right edge', (tester) async {
@@ -540,8 +537,16 @@ void main() {
     tester,
   ) async {
     await _openExpertMenu(tester);
-    await tester.ensureVisible(find.widgetWithText(ListTile, 'Expert Pick'));
-    await tester.tap(find.widgetWithText(ListTile, 'Expert Pick'));
+    expect(find.widgetWithText(ListTile, 'Expert Pick'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Show Calendar'), findsNothing);
+    expect(find.text('Add to Personal Calendar'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Dashboard'), findsNothing);
+    final context = tester.element(find.byType(ExpertCalendarScreen));
+    await reopenExpertOpinion(
+      context,
+      imports: ExpertImportStore(),
+      calendar: Provider.of<CalendarController>(context, listen: false),
+    );
     await tester.pump();
     await _until(tester, _expertOpinionTitle);
     expect(
@@ -677,12 +682,12 @@ void main() {
     );
     await tester.pump();
 
-    tester.state<ScaffoldState>(find.byType(Scaffold)).openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.widgetWithText(ListTile, 'Expert Pick'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await reopenExpertOpinion(
+      tester.element(find.byType(ExpertCalendarScreen)),
+      imports: store,
+      calendar: calendar,
+    );
+    await tester.pumpAndSettle();
 
     expect(
       find.text('Need Refresh Expert Scrip Added to Calendar?'),
@@ -716,35 +721,101 @@ void main() {
     expect(find.text('Default Scrip'), findsNothing);
   });
 
-  testWidgets('show calendar stays closed when there is nothing to show', (
+  testWidgets('same strategy and amount skip the start calendar', (
     tester,
   ) async {
-    await _openExpertCalendar(tester);
-    await tester.tap(find.widgetWithText(TextButton, 'Default'));
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final calendar = CalendarController(prefs, NotificationService());
+    addTearDown(calendar.dispose);
+    calendar.setExpertRun(
+      ExpertRun(
+        scripName: 'Roadmap',
+        strategy: fixedStockInvestedAmount,
+        amount: 2000,
+        published: DateTime(2026, 11, 20),
+      ),
+    );
+    ExpertOpinionNext? opened;
+    var priced = false;
+    const scrip = ExpertScrip(
+      title: 'Roadmap',
+      authorName: 'Ada',
+      investmentFirm: 'Firm',
+      description: 'A note',
+      publishedDate: '2020-01-02',
+      youtubeUrl: '',
+      stocks: [
+        ExpertStock(name: 'Stock A', code: 'AAA'),
+        ExpertStock(name: 'Stock B', code: 'BBB'),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<CalendarController>.value(
+        value: calendar,
+        child: MaterialApp(
+          home: ExpertOpinionScreen(
+            scrips: const [scrip],
+            clock: () => DateTime.utc(2026, 11, 23, 18, 30),
+            prices: (_, _, _) async {
+              priced = true;
+              return const {};
+            },
+            onOpenSaved: (next) => opened = next,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _choosePlan(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Calendar'));
+    await tester.pump();
+
+    expect(find.text('Select a starting date for this scrip'), findsNothing);
+    expect(opened, ExpertOpinionNext.calendar);
+    expect(priced, isFalse);
+
+    await tester.ensureVisible(find.byType(Switch).first);
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+    opened = null;
+    await tester.tap(find.widgetWithText(TextButton, 'Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    tester.state<NavigatorState>(find.byType(Navigator)).pop();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
 
-    final landing = find.byType(ExpertLandingScreen);
-    tester
-        .state<ScaffoldState>(
-          find.descendant(of: landing, matching: find.byType(Scaffold)),
-        )
-        .openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.widgetWithText(ListTile, 'Show Calendar'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Select a starting date for this scrip'), findsNothing);
+    expect(priced, isTrue);
+    expect(opened, isNull);
 
-    expect(find.text(nothingToShowOnCalendar), findsOneWidget);
     await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rs 5000').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Calendar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select a starting date for this scrip'), findsOneWidget);
+  });
+
+  testWidgets('calendar asks for a strategy before it opens', (tester) async {
+    await _pumpOpinion(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('Choose an allocation strategy and an amount.'),
+      findsOneWidget,
+    );
     expect(find.byType(ExpertCalendarScreen), findsNothing);
-    expect(find.text('Portfolio Exploration'), findsOneWidget);
   });
 
   testWidgets('show calendar opens when buys are saved', (tester) async {
@@ -770,14 +841,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final landing = find.byType(ExpertLandingScreen);
-    tester
-        .state<ScaffoldState>(
-          find.descendant(of: landing, matching: find.byType(Scaffold)),
-        )
-        .openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.widgetWithText(ListTile, 'Show Calendar'));
+    presentExpertCalendar(
+      tester.element(landing),
+      imports: ExpertImportStore(),
+      fromCalendar: false,
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -800,35 +868,37 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Retro'), findsNothing);
   });
 
-  testWidgets('add to personal calendar asks for a date range', (tester) async {
-    await _openExpertCalendar(tester, uid: 'ada');
-    await tester.tap(find.widgetWithText(TextButton, 'Default'));
-    await _until(tester, _expertOpinionTitle);
-    await tester.pump();
-    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+  testWidgets('make a portfolio asks for the strategy, then the dates', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'local_uid': 'ada',
+      'local_email': 'ada@example.com',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthController(prefs, firebaseActive: false);
+    await auth.restore();
+    await _pumpOpinion(tester, auth: auth);
+
+    await tester.tap(find.widgetWithText(TextButton, '+ Portfolio'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-
-    final landing = find.byType(ExpertLandingScreen);
-    tester
-        .state<ScaffoldState>(
-          find.descendant(of: landing, matching: find.byType(Scaffold)),
-        )
-        .openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.scrollUntilVisible(
-      find.text('Add to Personal Calendar'),
-      80,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
+    expect(
+      find.text('Choose an allocation strategy and an amount.'),
+      findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(ListTile, 'Add to Personal Calendar'));
+    await tester.tap(find.text('OK'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await _choosePlan(tester);
+    await tester.tap(find.widgetWithText(TextButton, '+ Portfolio'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Add to Personal Portfolio'), findsOneWidget);
+    expect(find.text('Start Date'), findsOneWidget);
+    expect(find.text('End Date'), findsOneWidget);
+    expect(find.text('Investment Date'), findsNothing);
   });
 
   testWidgets('a chosen scrip opens expert opinion on the next visit', (
@@ -907,26 +977,32 @@ void main() {
     await tester.tap(find.text('Portfolio Exploration'));
     await tester.pumpAndSettle();
     await _choosePlan(tester);
-    await tester.tap(find.widgetWithText(FilledButton, expertPerformanceLabel));
+    await tester.tap(find.widgetWithText(TextButton, 'Dashboard'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('20'));
     await tester.pumpAndSettle();
 
     expect(find.text('Added 3 buys.'), findsOneWidget);
     expect(find.byType(ExpertCalendarScreen), findsNothing);
-    expect(_expertOpinionTitle, findsNothing);
+    expect(find.text('Expert Scrip Portfolio Insight'), findsNothing);
     await tester.tap(find.text('OK'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Expert Scrip Portfolio Insight'), findsOneWidget);
-    await tester.tap(find.byTooltip('Back').hitTestable());
+    final dashboard = find.byType(DashboardScreen);
+    tester
+        .state<ScaffoldState>(
+          find.descendant(of: dashboard, matching: find.byType(Scaffold)),
+        )
+        .openDrawer();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('What do you want to next ?'), findsOneWidget);
-    await tester.tap(find.text('Take me back to Investment Advisor Opinions'));
+    await tester.tap(find.widgetWithText(ListTile, 'Home'));
+    await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    expect(find.text('What do you want to next ?'), findsNothing);
     expect(find.text('Expert Scrip Portfolio Insight'), findsNothing);
     expect(_expertOpinionTitle, findsOneWidget);
     expect(find.text(fixedStockInvestedAmount), findsOneWidget);
@@ -1010,6 +1086,33 @@ void main() {
   });
 }
 
+Future<void> _pumpOpinion(
+  WidgetTester tester, {
+  AuthController? auth,
+}) async {
+  const scrip = ExpertScrip(
+    title: 'Roadmap',
+    authorName: 'Ada',
+    investmentFirm: 'Firm',
+    description: 'A note',
+    publishedDate: '2020-01-02',
+    youtubeUrl: '',
+    stocks: [ExpertStock(name: 'Stock A', code: 'AAA')],
+  );
+  final screen = ExpertOpinionScreen(scrips: const [scrip]);
+  await tester.pumpWidget(
+    auth == null
+        ? MaterialApp(home: screen)
+        : MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthController>.value(value: auth),
+            ],
+            child: MaterialApp(home: screen),
+          ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openOpinion(
   WidgetTester tester, {
   required Future<Map<String, Map<String, double>>> Function(
@@ -1079,9 +1182,6 @@ Future<void> _choosePlan(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Rs 2000').last);
   await tester.pumpAndSettle();
-  await tester.ensureVisible(
-    find.widgetWithText(FilledButton, expertPerformanceLabel),
-  );
 }
 
 Finder get _expertOpinionTitle => find.byWidgetPredicate(

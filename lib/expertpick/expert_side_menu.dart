@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/account_screen.dart';
-import '../screens/dashboard_screen.dart';
 import '../state/calendar_controller.dart';
 import '../state/theme_controller.dart';
 
@@ -11,24 +10,15 @@ class ExpertSideMenu extends StatelessWidget {
     super.key,
     required this.email,
     required this.onImport,
-    required this.onExpertPick,
-    required this.onShowCalendar,
-    required this.onPersonal,
     required this.onReset,
-    this.onAddToPersonal,
     this.calendarViews = false,
     this.showReset = false,
   });
 
   final String email;
   final VoidCallback onImport;
-  final VoidCallback onExpertPick;
-  final VoidCallback onShowCalendar;
-  final VoidCallback onPersonal;
   final VoidCallback onReset;
 
-  /// Adds the open expert run when the reader leaves the performance screen.
-  final Future<void> Function(BuildContext context)? onAddToPersonal;
   final bool calendarViews;
 
   /// Reset stays implemented and out of the menu until a later phase.
@@ -94,33 +84,6 @@ class ExpertSideMenu extends StatelessWidget {
               ),
             ],
             _action(context, Icons.refresh, 'Refresh Scrip', onImport),
-            _action(
-              context,
-              Icons.workspace_premium_outlined,
-              'Expert Pick',
-              onExpertPick,
-            ),
-            _action(context, Icons.insights_outlined, 'Dashboard', () {
-              _open(
-                context,
-                DashboardScreen(
-                  expert: true,
-                  onAddToPersonal: onAddToPersonal,
-                ),
-              );
-            }),
-            _action(
-              context,
-              Icons.calendar_month_outlined,
-              'Show Calendar',
-              onShowCalendar,
-            ),
-            _action(
-              context,
-              Icons.event_available_outlined,
-              'Add to Personal Calendar',
-              onPersonal,
-            ),
             if (showReset)
               _action(context, Icons.restart_alt, 'Reset Calendar', onReset),
             const Divider(),
@@ -167,20 +130,6 @@ class ExpertSideMenu extends StatelessWidget {
     );
   }
 
-  void _open(BuildContext context, Widget screen) {
-    final calendar = context.read<CalendarController>();
-    Navigator.pop(context);
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ChangeNotifierProvider<CalendarController>.value(
-          value: calendar,
-          child: screen,
-        ),
-      ),
-    );
-  }
-
   Widget _action(
     BuildContext context,
     IconData icon,
@@ -194,10 +143,6 @@ class ExpertSideMenu extends StatelessWidget {
         leading: Icon(icon),
         title: Text(label),
         onTap: () {
-          if (label == 'Dashboard') {
-            onTap();
-            return;
-          }
           Navigator.pop(context);
           onTap();
         },

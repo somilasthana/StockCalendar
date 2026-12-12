@@ -71,36 +71,64 @@ class _LandingBody extends StatelessWidget {
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
-              child: const Column(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _Headline(),
-                  SizedBox(height: 18),
-                  Text(
+                  const _Headline(),
+                  const SizedBox(height: 18),
+                  const Text(
                     'This tool assists in adding buy trigger at certain conditions that can be met in future.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: _muted, fontSize: 15, height: 1.45),
                   ),
-                  SizedBox(height: 12),
-                  Text(
+                  const SizedBox(height: 12),
+                  const Text(
                     'Once the condition of buy a stock is met its trigger price, the buy signal will be automatically visible on the calendar and the user will be notified.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: _muted, fontSize: 15, height: 1.45),
                   ),
-                  SizedBox(height: 12),
-                  Text(
+                  const SizedBox(height: 12),
+                  const Text(
                     'The tool not only informs user when stock buy conditions are met but also help evaluate his or her portfolio.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: _muted, fontSize: 15, height: 1.45),
                   ),
-                  SizedBox(height: 28),
-                  _Motif(),
+                  const SizedBox(height: 28),
+                  _AddViewTriggersButton(
+                    onPressed: () => openTriggerList(context),
+                  ),
+                  const SizedBox(height: 28),
+                  const _Motif(),
                 ],
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AddViewTriggersButton extends StatelessWidget {
+  const _AddViewTriggersButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: _tealDeep,
+          foregroundColor: Colors.white,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        onPressed: onPressed,
+        child: const Text('Add/View Triggers'),
+      ),
     );
   }
 }

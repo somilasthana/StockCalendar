@@ -48,7 +48,7 @@ void main() {
             saved = buys;
             return null;
           },
-          onCommitted: (commit) => summary = commit.summary,
+          onCommitted: (commit, _) => summary = commit.summary,
         ),
       ),
     );
@@ -56,7 +56,7 @@ void main() {
 
     await _choose(tester, lumpSumAmountPerStock);
     await _choose(tester, 'Rs 10000');
-    await tester.tap(find.widgetWithText(FilledButton, expertPerformanceLabel));
+    await tester.tap(find.widgetWithText(TextButton, 'Dashboard'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('20'));
     await _until(tester, find.textContaining('dropped from the analysis'));

@@ -285,6 +285,22 @@ void main() {
     expect(find.text('On the way.'), findsNothing);
   });
 
+  testWidgets('add/view triggers button opens the trigger list', (
+    tester,
+  ) async {
+    await _openLanding(tester);
+
+    expect(find.text('Add/View Triggers'), findsOneWidget);
+    await tester.tap(find.text('Add/View Triggers'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Stock Trigger List'), findsOneWidget);
+    expect(find.text(triggerListIntro), findsOneWidget);
+    expect(find.text('Number of Stocks: 0'), findsOneWidget);
+    expect(find.text('Insert new trigger'), findsOneWidget);
+  });
+
   testDrive('add/see triggers starts empty', (tester) async {
     await _openLanding(tester);
     final scaffold = find.descendant(

@@ -22,9 +22,10 @@ import 'expert_video.dart';
 
 const _strategies = [dailyInvestedAmountPerStock, lumpSumAmountPerStock];
 
-const expertPerformanceLabel = 'Add to Calendar and Check Performance';
-
 typedef ApplyExpertBuys = Future<String?> Function(List<BuySeries> buys);
+
+/// Where a saved expert run opens after the buy count.
+enum ExpertOpinionNext { dashboard, calendar }
 
 /// What Expert Opinion had selected when the buys were saved.
 class ExpertOpinionCommit {
@@ -43,7 +44,10 @@ class ExpertOpinionCommit {
   final String? amount;
 }
 
-typedef ExpertCommitted = void Function(ExpertOpinionCommit commit);
+typedef ExpertCommitted = void Function(
+  ExpertOpinionCommit commit,
+  ExpertOpinionNext next,
+);
 
 class ExpertOpinionScreen extends StatefulWidget {
   const ExpertOpinionScreen({
@@ -51,6 +55,7 @@ class ExpertOpinionScreen extends StatefulWidget {
     this.onApply,
     this.onRun,
     this.onCommitted,
+    this.onOpenSaved,
     this.prices,
     this.store,
     this.clock,
@@ -58,8 +63,6 @@ class ExpertOpinionScreen extends StatefulWidget {
     this.showMenu = false,
     this.personalCalendar,
     this.onRefreshScrip,
-    this.onExpertPick,
-    this.onShowCalendar,
     this.onResetCalendar,
     this.initialIndex = 0,
     this.initialIncluded = const [],
@@ -73,10 +76,16 @@ class ExpertOpinionScreen extends StatefulWidget {
   /// Remembers the dropdown scrip, strategy, and amount for the insight screen.
   final void Function(ExpertRun run)? onRun;
 
-  /// Saves the buys, then the host opens the insight screen.
+  /// Saves the buys, then the host opens the insight screen or the calendar.
   ///
   /// When this is set the screen does not pop itself.
   final ExpertCommitted? onCommitted;
+
+  /// Opens the insight screen or calendar already saved for this plan.
+  ///
+  /// Used when strategy and amount are unchanged, so the start-date calendar
+  /// stays closed.
+  final void Function(ExpertOpinionNext next)? onOpenSaved;
 
   /// Closing prices for tests. Production loads them from Yahoo.
   final Future<Map<String, Map<String, double>>> Function(
@@ -101,8 +110,6 @@ class ExpertOpinionScreen extends StatefulWidget {
   final CalendarController? personalCalendar;
 
   final void Function(BuildContext context)? onRefreshScrip;
-  final void Function(BuildContext context)? onExpertPick;
-  final void Function(BuildContext context)? onShowCalendar;
   final void Function(BuildContext context)? onResetCalendar;
 
   /// Restores the screen that was open when the buys were saved.
@@ -123,6 +130,9 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
   List<bool> _included = const [];
   String? _strategy;
   String? _amount;
+  ExpertRun? _savedRun;
+  bool _picksChanged = false;
+  bool _lookedForRun = false;
   bool _loading = true;
   bool _busy = false;
   bool _failed = false;
@@ -176,7 +186,10 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     final index = _labels.indexOf(label);
     if (index < 0 || index == _index) return;
     _hideName();
-    setState(() => _showImported(_imported, index: index));
+    setState(() {
+      _picksChanged = true;
+      _showImported(_imported, index: index);
+    });
     _remember();
   }
 
@@ -199,6 +212,23 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
         _failed = true;
         _loading = false;
       });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_lookedForRun) return;
+    _lookedForRun = true;
+    final run = _maybeCalendar()?.expertRun;
+    if (run != null) _savedRun = run;
+  }
+
+  CalendarController? _maybeCalendar() {
+    try {
+      return Provider.of<CalendarController>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
     }
   }
 
@@ -233,6 +263,13 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
         ),
       ),
       drawer: widget.showMenu ? _menu(context) : null,
+      bottomNavigationBar: _OpinionBar(
+        busy: _busy || _loading,
+        onExpertPick: _expertPick,
+        onDashboard: () => _addToCalendar(ExpertOpinionNext.dashboard),
+        onCalendar: () => _addToCalendar(ExpertOpinionNext.calendar),
+        onPortfolio: _makePortfolio,
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed || _scrip == null
@@ -302,28 +339,6 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
             choices: amountLabelsFor(_strategy),
             onChanged: (value) => setState(() => _amount = value),
           ),
-          const SizedBox(height: 24),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: FilledButton(
-                onPressed: _busy ? null : _addToCalendar,
-                child: _busy
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text(
-                        expertPerformanceLabel,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                      ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -374,7 +389,10 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 value: _included[index],
                 onChanged: (value) {
-                  setState(() => _included[index] = value);
+                  setState(() {
+                    _picksChanged = true;
+                    _included[index] = value;
+                  });
                   _remember();
                 },
               ),
@@ -472,9 +490,9 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     required DateTime start,
     required DateTime today,
     required String strategy,
+    required ExpertOpinionNext next,
   }) async {
     setState(() => _busy = true);
-    var leaving = false;
     try {
       final closes = await (widget.prices ?? _downloadCloses)(
         basket,
@@ -535,7 +553,6 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       }
       widget.onRun?.call(run);
       if (!mounted) return;
-      leaving = true;
       final commit = ExpertOpinionCommit(
         summary: describeLumpSum(plan),
         index: _index,
@@ -543,12 +560,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
         strategy: strategy,
         amount: amountLabel,
       );
-      final committed = widget.onCommitted;
-      if (committed != null) {
-        committed(commit);
-        return;
-      }
-      Navigator.pop(context, commit.summary);
+      _leave(commit, next, start: start, amount: amount);
     } on PriceLookupException catch (error) {
       if (!mounted) return;
       await _warn('${error.message} Nothing was added.');
@@ -556,11 +568,68 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       if (!mounted) return;
       await _warn('The price service did not respond. Nothing was added.');
     } finally {
-      if (mounted && !leaving) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _addToCalendar() async {
+  /// Expert Opinion is already open. This stays here instead of the landing page.
+  void _expertPick() {}
+
+  Future<void> _makePortfolio() async {
+    if (_busy) return;
+    final scrip = _scrip;
+    if (scrip == null) return;
+    if (_strategy == null || _amount == null) {
+      await _warn('Choose an allocation strategy and an amount.');
+      return;
+    }
+    if (!mounted) return;
+    await addSelectionToPersonalCalendar(
+      context,
+      scrip: scrip,
+      label: _scripName,
+      included: List<bool>.from(_included),
+      personal: widget.personalCalendar,
+      strategy: _strategy,
+      amountLabel: _amount,
+      prices: widget.prices,
+      clock: widget.clock,
+    );
+  }
+
+  void _leave(
+    ExpertOpinionCommit commit,
+    ExpertOpinionNext next, {
+    required DateTime start,
+    required int amount,
+  }) {
+    final strategy = commit.strategy;
+    if (strategy != null) {
+      _savedRun = ExpertRun(
+        scripName: _scripName,
+        strategy: strategy,
+        amount: amount,
+        published: start,
+      );
+      _picksChanged = false;
+    }
+    final committed = widget.onCommitted;
+    if (committed != null) {
+      committed(commit, next);
+      return;
+    }
+    Navigator.pop(context, commit.summary);
+  }
+
+  bool _sameSavedPlan(int amount) {
+    final saved = _savedRun;
+    if (saved == null || _picksChanged) return false;
+    return saved.scripName == _scripName &&
+        strategyShown(saved.strategy) == _strategy &&
+        saved.amount == amount;
+  }
+
+  Future<void> _addToCalendar(ExpertOpinionNext next) async {
     final scrip = _scrip;
     if (scrip == null || _busy) return;
     final basket = <ExpertStock>[
@@ -583,7 +652,22 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       return;
     }
     final today = indiaDate((widget.clock ?? DateTime.now)().toUtc());
-    final start = await showStartDatePicker(context, today: today);
+    if (_sameSavedPlan(amount)) {
+      final openSaved = widget.onOpenSaved;
+      if (openSaved != null) {
+        openSaved(next);
+        return;
+      }
+    }
+    final saved = _savedRun;
+    final savedStart =
+        saved != null &&
+            strategyShown(saved.strategy) == strategy &&
+            saved.amount == amount
+        ? saved.published
+        : null;
+    final start =
+        savedStart ?? await showStartDatePicker(context, today: today);
     if (!mounted || start == null) return;
     if (isLumpSumStrategy(strategy)) {
       await _runLumpSum(
@@ -594,6 +678,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
         start: start,
         today: today,
         strategy: strategy,
+        next: next,
       );
       return;
     }
@@ -614,7 +699,6 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     }
 
     setState(() => _busy = true);
-    var leaving = false;
     try {
       final closes = await (widget.prices ?? _downloadCloses)(
         basket,
@@ -665,7 +749,6 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       }
       widget.onRun?.call(run);
       if (!mounted) return;
-      leaving = true;
       final commit = ExpertOpinionCommit(
         summary: describeFixedAmount(plan, amount),
         index: _index,
@@ -673,12 +756,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
         strategy: strategy,
         amount: amountLabel,
       );
-      final committed = widget.onCommitted;
-      if (committed != null) {
-        committed(commit);
-        return;
-      }
-      Navigator.pop(context, commit.summary);
+      _leave(commit, next, start: start, amount: amount);
     } on PriceLookupException catch (error) {
       if (!mounted) return;
       await _warn('${error.message} Nothing was added.');
@@ -686,7 +764,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
       if (!mounted) return;
       await _warn('The price service did not respond. Nothing was added.');
     } finally {
-      if (mounted && !leaving) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -739,39 +817,7 @@ class _ExpertOpinionScreenState extends State<ExpertOpinionScreen> {
     return ExpertSideMenu(
       email: email,
       onImport: () => widget.onRefreshScrip?.call(context),
-      onExpertPick: () => widget.onExpertPick?.call(context),
-      onShowCalendar: () => widget.onShowCalendar?.call(context),
-      onPersonal: () {
-        final scrip = _scrip;
-        if (scrip == null) return;
-        addSelectionToPersonalCalendar(
-          context,
-          scrip: scrip,
-          label: _scripName,
-          included: List<bool>.from(_included),
-          personal: widget.personalCalendar,
-          strategy: _strategy,
-          amountLabel: _amount,
-          prices: widget.prices,
-          clock: widget.clock,
-        );
-      },
       onReset: () => widget.onResetCalendar?.call(context),
-      onAddToPersonal: (host) async {
-        final scrip = _scrip;
-        if (scrip == null) return;
-        await addSelectionToPersonalCalendar(
-          host,
-          scrip: scrip,
-          label: _scripName,
-          included: List<bool>.from(_included),
-          personal: widget.personalCalendar,
-          strategy: _strategy,
-          amountLabel: _amount,
-          prices: widget.prices,
-          clock: widget.clock,
-        );
-      },
     );
   }
 
@@ -862,6 +908,132 @@ class _ChoiceField extends StatelessWidget {
         isDense: true,
         contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
         border: const OutlineInputBorder(),
+      ),
+    );
+  }
+}
+
+/// Expert Pick, Dashboard, Calendar, and + Portfolio on one line.
+///
+/// Same teal icon-and-label buttons as Dashboard, Retro, and Export.
+class _OpinionBar extends StatelessWidget {
+  const _OpinionBar({
+    required this.busy,
+    required this.onExpertPick,
+    required this.onDashboard,
+    required this.onCalendar,
+    required this.onPortfolio,
+  });
+
+  final bool busy;
+  final VoidCallback onExpertPick;
+  final VoidCallback onDashboard;
+  final VoidCallback onCalendar;
+  final VoidCallback onPortfolio;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final teal = dark ? const Color(0xFF7EE0D6) : const Color(0xFF149A94);
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (busy)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: LinearProgressIndicator(),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _OpinionAction(
+                      icon: Icons.workspace_premium_outlined,
+                      label: 'Expert Pick',
+                      color: teal,
+                      onPressed: onExpertPick,
+                    ),
+                  ),
+                  Expanded(
+                    child: _OpinionAction(
+                      icon: Icons.insights_outlined,
+                      label: 'Dashboard',
+                      color: teal,
+                      onPressed: busy ? null : onDashboard,
+                    ),
+                  ),
+                  Expanded(
+                    child: _OpinionAction(
+                      icon: Icons.calendar_month_outlined,
+                      label: 'Calendar',
+                      color: teal,
+                      onPressed: busy ? null : onCalendar,
+                    ),
+                  ),
+                  Expanded(
+                    child: _OpinionAction(
+                      icon: Icons.account_balance_wallet_outlined,
+                      label: '+ Portfolio',
+                      color: teal,
+                      onPressed: busy ? null : onPortfolio,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OpinionAction extends StatelessWidget {
+  const _OpinionAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: onPressed,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

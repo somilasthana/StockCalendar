@@ -417,8 +417,13 @@ void main() {
     expect(inScreen(ExpertLandingScreen, 'Personal Portfolio'), findsOneWidget);
     expect(inScreen(ExpertLandingScreen, 'Auto Trigger'), findsOneWidget);
     expect(inScreen(ExpertLandingScreen, 'Refresh Scrip'), findsOneWidget);
-    expect(inScreen(ExpertLandingScreen, 'Expert Pick'), findsOneWidget);
-    expect(inScreen(ExpertLandingScreen, 'Show Calendar'), findsOneWidget);
+    expect(inScreen(ExpertLandingScreen, 'Expert Pick'), findsNothing);
+    expect(inScreen(ExpertLandingScreen, 'Show Calendar'), findsNothing);
+    expect(inScreen(ExpertLandingScreen, 'Dashboard'), findsNothing);
+    expect(
+      inScreen(ExpertLandingScreen, 'Add to Personal Calendar'),
+      findsNothing,
+    );
     final personal = tester.getCenter(
       inScreen(ExpertLandingScreen, 'Personal Portfolio'),
     );

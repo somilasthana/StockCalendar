@@ -10,7 +10,7 @@ import 'trigger_search.dart';
 import 'trigger_side_menu.dart';
 
 const triggerListIntro =
-    'List of Stock Triggers based on Technical Analysis proving Trigger and Target price including Stoploss';
+    'List of Stock Triggers based on Technical Analysis';
 
 void openTriggerList(BuildContext context) {
   Navigator.of(context).push(
