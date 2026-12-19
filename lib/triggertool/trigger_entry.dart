@@ -13,6 +13,7 @@ class TriggerEntry {
     required this.targetPrice,
     required this.triggerPrice,
     required this.triggerDate,
+    this.scrip = '',
     this.checkFrequency = marketCheckFrequency,
     this.done = false,
   });
@@ -22,6 +23,9 @@ class TriggerEntry {
 
   /// Kept for search and the detail sheet. The list shows [symbol] only.
   final String name;
+
+  /// Category chosen as Trigger Scrip. Blank triggers appear only under All.
+  final String scrip;
   final num stopLoss;
   final num targetPrice;
   final num triggerPrice;
@@ -36,6 +40,7 @@ class TriggerEntry {
       'id': id,
       'symbol': symbol,
       'name': name,
+      if (scrip.trim().isNotEmpty) 'scrip': scrip.trim(),
       'stopLoss': stopLoss,
       'targetPrice': targetPrice,
       'triggerPrice': triggerPrice,
@@ -45,7 +50,7 @@ class TriggerEntry {
     };
   }
 
-  TriggerEntry copyWith({bool? done}) {
+  TriggerEntry copyWith({bool? done, String? scrip}) {
     return TriggerEntry(
       id: id,
       symbol: symbol,
@@ -54,6 +59,7 @@ class TriggerEntry {
       targetPrice: targetPrice,
       triggerPrice: triggerPrice,
       triggerDate: triggerDate,
+      scrip: scrip ?? this.scrip,
       checkFrequency: checkFrequency,
       done: done ?? this.done,
     );
@@ -64,6 +70,7 @@ class TriggerEntry {
       id: json['id'] as String,
       symbol: json['symbol'] as String,
       name: json['name'] as String,
+      scrip: _scripFromJson(json['scrip']),
       stopLoss: json['stopLoss'] as num,
       targetPrice: json['targetPrice'] as num,
       triggerPrice: json['triggerPrice'] as num,
@@ -83,6 +90,13 @@ class TriggerEntry {
   /// The single line under the symbol on the list.
   String get summary =>
       '$stopLossLabel, $targetLabel, $triggerPriceLabel, $triggerDateLabel';
+}
+
+String _scripFromJson(Object? raw) {
+  if (raw is! String) return '';
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.toLowerCase() == 'all') return '';
+  return trimmed;
 }
 
 String formatRupees(num amount) => 'Rs ${triggerPriceField(amount)}';

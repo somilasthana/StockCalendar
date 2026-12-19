@@ -14,15 +14,11 @@ import '../widgets/month_view.dart';
 import '../widgets/week_view.dart';
 import '../widgets/year_view.dart';
 import 'trigger_series_repository.dart';
-import 'trigger_list_screen.dart';
 import 'trigger_side_menu.dart';
 
 /// The trigger tool's own calendar. Buy signals stay here until Reset Calendar.
 class TriggerCalendarController extends CalendarController {
-  TriggerCalendarController(
-    super.prefs,
-    super.notifications,
-  );
+  TriggerCalendarController(super.prefs, super.notifications);
 }
 
 const nothingToShowOnTriggerCalendar =
@@ -106,7 +102,9 @@ Future<void> resetTriggerCalendar(BuildContext context) async {
     ),
   );
   if (confirmed != true || !context.mounted) return;
-  final message = await context.read<TriggerCalendarController>().resetCalendar();
+  final message = await context
+      .read<TriggerCalendarController>()
+      .resetCalendar();
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -161,11 +159,8 @@ class TriggerCalendarScreen extends StatelessWidget {
       drawer: triggerMenu(
         context,
         email: auth.email ?? '',
-        onSeeTriggers: () => openTriggerList(context),
         calendarViews: true,
-        onShowCalendar: () => presentTriggerCalendar(context, fromCalendar: true),
-        onReset: () => resetTriggerCalendar(context),
-        onDashboard: () => openTriggerDashboard(context),
+        showExport: true,
       ),
       body: Column(
         children: [
@@ -239,8 +234,6 @@ Future<TriggerCalendarController> openTriggerCalendar({
   required TriggerCalendarController calendar,
   List<BuySeries>? initial,
 }) async {
-  await calendar.bindIsolated(
-    TriggerSeriesRepository(initial: initial),
-  );
+  await calendar.bindIsolated(TriggerSeriesRepository(initial: initial));
   return calendar;
 }

@@ -13,9 +13,14 @@ import 'package:stock_calendar/triggertool/trigger_date_picker.dart';
 import 'package:stock_calendar/triggertool/trigger_entry.dart';
 import 'package:stock_calendar/triggertool/trigger_file_store.dart';
 import 'package:stock_calendar/triggertool/trigger_form_screen.dart';
+import 'package:stock_calendar/models/buy_series.dart';
+import 'package:stock_calendar/services/notification_service.dart';
+import 'package:stock_calendar/triggertool/trigger_calendar_screen.dart';
 import 'package:stock_calendar/triggertool/trigger_landing_screen.dart';
 import 'package:stock_calendar/triggertool/trigger_list_controller.dart';
 import 'package:stock_calendar/triggertool/trigger_list_screen.dart';
+import 'package:stock_calendar/triggertool/trigger_pass.dart';
+import 'package:stock_calendar/triggertool/trigger_scrip.dart';
 import 'package:stock_calendar/triggertool/trigger_search.dart';
 import 'package:stock_calendar/triggertool/trigger_transfer.dart';
 
@@ -166,6 +171,19 @@ void main() {
     expect(saved.triggerDate, DateTime(2026, 11, 26));
     expect(saved.checkFrequency, marketCheckFrequency);
     expect(saved.done, isTrue);
+    expect(saved.scrip, '');
+
+    final labeled = readTriggerFile('''
+{"triggers": [
+  {"id": "pb", "symbol": "PB", "name": "Policy", "scrip": " Swing ", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-26"},
+  {"id": "hdfc", "symbol": "HDFC", "name": "Bank", "scrip": "swing", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-27"},
+  {"id": "itc", "symbol": "ITC", "name": "ITC Ltd", "scrip": "All", "stopLoss": 1, "targetPrice": 2, "triggerPrice": 3, "triggerDate": "2026-11-27"}
+]}
+''');
+    expect(labeled.error, isNull);
+    expect(labeled.entries[0].scrip, 'Swing');
+    expect(labeled.entries[1].scrip, 'Swing');
+    expect(labeled.entries[2].scrip, '');
 
     expect(readTriggerFile('{').error, 'This file could not be read.');
     expect(readTriggerFile('[]').error, 'This file is not a list of triggers.');
@@ -249,40 +267,15 @@ void main() {
     expect(theme.mode, ThemeMode.dark);
     expect(find.text('Personal Portfolio'), findsOneWidget);
     expect(find.text('Expert Pick'), findsOneWidget);
-    expect(find.text('Add/See Triggers'), findsOneWidget);
     expect(find.text('Import Trigger'), findsOneWidget);
-    expect(find.text('Export Trigger'), findsOneWidget);
-    expect(find.text('Show Calendar'), findsOneWidget);
-    final drawerScroll = find.descendant(
-      of: find.byType(Drawer),
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('Reset Calendar'),
-      80,
-      scrollable: drawerScroll,
-    );
-    expect(find.text('Reset Calendar'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Add to Personal Calendar'),
-      80,
-      scrollable: drawerScroll,
-    );
-    expect(find.text('Add to Personal Calendar'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Dashboard'),
-      80,
-      scrollable: drawerScroll,
-    );
-    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Export Trigger'), findsNothing);
+    expect(find.text('Add/See Triggers'), findsNothing);
+    expect(find.text('Show Calendar'), findsNothing);
+    expect(find.text('Reset Calendar'), findsNothing);
+    expect(find.text('Add to Personal Calendar'), findsNothing);
+    expect(find.text('Dashboard'), findsNothing);
     expect(find.text('Stock Calendar AI'), findsWidgets);
     expect(find.text('owner@example.com'), findsOneWidget);
-
-    await tester.tap(find.text('Dashboard'));
-    await tester.pumpAndSettle();
-    expect(find.text('Stock Trigger Insights'), findsOneWidget);
-    expect(find.text('No buys through today.'), findsOneWidget);
-    expect(find.text('On the way.'), findsNothing);
   });
 
   testWidgets('add/view triggers button opens the trigger list', (
@@ -298,44 +291,12 @@ void main() {
     expect(find.text('Stock Trigger List'), findsOneWidget);
     expect(find.text(triggerListIntro), findsOneWidget);
     expect(find.text('Number of Stocks: 0'), findsOneWidget);
-    expect(find.text('Insert new trigger'), findsOneWidget);
-  });
-
-  testDrive('add/see triggers starts empty', (tester) async {
-    await _openLanding(tester);
-    final scaffold = find.descendant(
-      of: find.byType(TriggerLandingScreen),
-      matching: find.byType(Scaffold),
-    );
-    tester.state<ScaffoldState>(scaffold).openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    await tester.tap(find.text('Add/See Triggers'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('Stock Trigger List'), findsOneWidget);
-    expect(find.text(triggerListIntro), findsOneWidget);
-    expect(find.text('Number of Stocks: 0'), findsOneWidget);
-    expect(find.text('Search stock...'), findsOneWidget);
-    expect(find.text('Insert new trigger'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'fin');
-    await tester.pump();
-    expect(find.text('Number of Stocks: 0'), findsOneWidget);
-
-    await tester.tap(find.text('Insert new trigger'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text(addTriggerTitle), findsOneWidget);
-    expect(find.text(addTriggerIntro), findsOneWidget);
-    expect(find.text('DD/MM/YYYY'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Number of Stocks: 0'), findsOneWidget);
+    expect(find.text('Insert new trigger'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Insert\nTrigger'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Dashboard'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Export'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '+\nPortfolio'), findsOneWidget);
 
     tester
         .state<ScaffoldState>(
@@ -347,11 +308,71 @@ void main() {
         .openDrawer();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Dark theme'), findsOneWidget);
+    expect(find.text('Personal Portfolio'), findsOneWidget);
+    expect(find.text('Expert Pick'), findsOneWidget);
+    expect(find.text('Import Trigger'), findsOneWidget);
+    expect(find.text('Export Trigger'), findsNothing);
+    expect(find.text('Stock Calendar AI'), findsWidgets);
+    Navigator.of(tester.element(find.text('Import Trigger'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TriggerListScreen),
+        matching: find.widgetWithText(TextButton, 'Dashboard'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Stock Trigger Insights'), findsOneWidget);
+    expect(find.text('No buys through today.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.widgetWithText(TextButton, '+\nPortfolio'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Portfolio Choice'), findsOneWidget);
+    expect(find.text('My Portfolio'), findsOneWidget);
+    expect(find.text('Delete'), findsWidgets);
+  });
+
+  testDrive('add/see triggers starts empty', (tester) async {
+    await _openLanding(tester);
+    await tester.tap(find.text('Add/View Triggers'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Stock Trigger List'), findsOneWidget);
+    expect(find.text(triggerListIntro), findsOneWidget);
+    expect(find.text('Number of Stocks: 0'), findsOneWidget);
+    expect(find.text('Search stock...'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'fin');
+    await tester.pump();
+    expect(find.text('Number of Stocks: 0'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Insert\nTrigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(addTriggerTitle), findsOneWidget);
+    expect(find.text(addTriggerIntro), findsOneWidget);
+    expect(find.text('DD/MM/YYYY'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Number of Stocks: 0'), findsOneWidget);
+
     final imported = writeTriggerFile([
       _entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd'),
     ])!.json;
     _mockTriggerDrive(tester, (call) async => imported);
-    await tester.tap(find.text('Import Trigger'));
+    importTriggers(tester.element(find.byType(TriggerListScreen)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -359,6 +380,37 @@ void main() {
     expect(find.text('Imported 1 trigger.'), findsOneWidget);
     expect(find.text('Number of Stocks: 1'), findsOneWidget);
     expect(find.text('PB FINTECH'), findsOneWidget);
+  });
+
+  test('trigger scrip names ignore capitals and reject All', () {
+    final entries = [
+      _entry('pb', 'PB', 'Policy', scrip: 'Swing'),
+      _entry('hdfc', 'HDFC', 'Bank', scrip: 'swing'),
+      _entry('itc', 'ITC', 'ITC Ltd'),
+      _entry('x', 'X', 'X Ltd', scrip: 'Value'),
+    ];
+    expect(triggerScripChoices(entries), ['Swing', 'Value']);
+    expect(triggersInScrip(entries, allTriggerScrips), entries);
+    expect(_ids(triggersInScrip(entries, 'value')), ['x']);
+    expect(_ids(triggersInScrip(entries, 'Swing')), ['pb', 'hdfc']);
+    expect(matchedTriggerScrip(triggerScripChoices(entries), 'SWING'), 'Swing');
+    expect(
+      validateTriggerScrip('', requiredField: true),
+      'Enter a Trigger Scrip.',
+    );
+    expect(validateTriggerScrip('  ', requiredField: false), isNull);
+    expect(
+      validateTriggerScrip(' all ', requiredField: true),
+      'All cannot be used as a Trigger Scrip.',
+    );
+    expect(
+      canonicalTriggerScrip(triggerScripChoices(entries), 'value'),
+      'Value',
+    );
+    expect(
+      canonicalTriggerScrip(triggerScripChoices(entries), 'Growth'),
+      'Growth',
+    );
   });
 
   testWidgets('a trigger row opens details and deletes after yes', (
@@ -397,7 +449,7 @@ void main() {
     expect(find.text('Trigger Price: Rs 1470'), findsOneWidget);
     expect(find.text('Trigger Date: 26/11/2026'), findsOneWidget);
 
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Are you sure?'), findsOneWidget);
@@ -407,7 +459,7 @@ void main() {
     expect(find.text('Policy Bazaar FinTech Ltd'), findsOneWidget);
     expect(list.count, 3);
 
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Yes'));
@@ -438,8 +490,7 @@ void main() {
       entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
     );
     await _pumpList(tester, list);
-    await _openListDrawer(tester);
-    await tester.tap(find.text('Import Trigger'));
+    importTriggers(tester.element(find.byType(TriggerListScreen)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -455,8 +506,7 @@ void main() {
       entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
     );
     await _pumpList(tester, list);
-    await _openListDrawer(tester);
-    await tester.tap(find.text('Import Trigger'));
+    importTriggers(tester.element(find.byType(TriggerListScreen)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -472,8 +522,7 @@ void main() {
       entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
     );
     await _pumpList(tester, list);
-    await _openListDrawer(tester);
-    await tester.tap(find.text('Import Trigger'));
+    importTriggers(tester.element(find.byType(TriggerListScreen)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -487,8 +536,7 @@ void main() {
       entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
     );
     await _pumpList(tester, list);
-    await _openListDrawer(tester);
-    await tester.tap(find.text('Import Trigger'));
+    importTriggers(tester.element(find.byType(TriggerListScreen)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -548,17 +596,7 @@ void main() {
       ],
     );
     await _pumpList(tester, list);
-    await _openListDrawer(tester);
-    final drawerScroll = find.descendant(
-      of: find.byType(Drawer),
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('Export Trigger'),
-      80,
-      scrollable: drawerScroll,
-    );
-    await tester.tap(find.text('Export Trigger'));
+    await tester.tap(find.widgetWithText(TextButton, 'Export'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Exported 2 triggers.'), findsOneWidget);
@@ -571,17 +609,7 @@ void main() {
       return null;
     });
     await _pumpList(tester, TriggerListController());
-    await _openListDrawer(tester);
-    final drawerScroll = find.descendant(
-      of: find.byType(Drawer),
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('Export Trigger'),
-      80,
-      scrollable: drawerScroll,
-    );
-    await tester.tap(find.text('Export Trigger'));
+    await tester.tap(find.widgetWithText(TextButton, 'Export'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -597,8 +625,7 @@ void main() {
         entries: [_entry('pb', 'PB FINTECH', 'Policy Bazaar FinTech Ltd')],
       ),
     );
-    await _openListDrawer(tester);
-    await tester.tap(find.text('Export Trigger'));
+    await tester.tap(find.widgetWithText(TextButton, 'Export'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -610,14 +637,15 @@ void main() {
     final store = _MemoryStore();
     final list = TriggerListController(store: store);
     await _pumpList(tester, list, now: () => DateTime(2026, 11, 25));
-    await tester.tap(find.text('Insert new trigger'));
+    await tester.tap(find.widgetWithText(TextButton, 'Insert\nTrigger'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pump();
-    expect(find.text('Enter the stock symbol.'), findsOneWidget);
+    expect(find.text('Enter a Trigger Scrip.'), findsOneWidget);
     expect(find.text(addTriggerTitle), findsOneWidget);
+    await _typeScrip(tester, 'Momentum');
 
     final fields = find.descendant(
       of: find.byType(TriggerFormScreen),
@@ -681,6 +709,8 @@ void main() {
     expect(find.textContaining('Trigger Date: 04/12/2026'), findsOneWidget);
     expect(store.entries.single.checkFrequency, marketCheckFrequency);
     expect(store.entries.single.name, 'Policy Bazaar FinTech Ltd');
+    expect(store.entries.single.scrip, 'Momentum');
+    expect(find.text('All'), findsOneWidget);
   });
 
   testWidgets('edit opens the saved trigger and save updates that row', (
@@ -762,6 +792,157 @@ void main() {
     expect(store.entries.single.done, isFalse);
     expect(find.text('Done'), findsNothing);
   });
+
+  testWidgets('trigger scrip filters the list and delete removes that scrip', (
+    tester,
+  ) async {
+    final list = TriggerListController(
+      entries: [
+        _entry('pb', 'PB FINTECH', 'Policy Bazaar', scrip: 'Swing'),
+        _entry('lupin', 'LUPIN', 'Lupin Ltd', scrip: 'Swing'),
+        _entry('hdfc', 'HDFC BANK', 'HDFC Bank Ltd', scrip: 'Value'),
+        _entry('itc', 'ITC', 'ITC Ltd'),
+      ],
+    );
+    await _pumpList(
+      tester,
+      list,
+      buys: [_buy(triggerBuyId('pb')), _buy(triggerBuyId('keep'))],
+    );
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Number of Stocks: 4'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Delete'))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Swing').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Number of Stocks: 2'), findsOneWidget);
+    expect(find.text('PB FINTECH'), findsOneWidget);
+    expect(find.text('LUPIN'), findsOneWidget);
+    expect(find.text('HDFC BANK'), findsNothing);
+    expect(find.text('ITC'), findsNothing);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Delete'))
+          .onPressed,
+      isNotNull,
+    );
+
+    await tester.enterText(find.byType(TextField), 'lupin');
+    await tester.pump();
+    expect(find.text('Number of Stocks: 2'), findsOneWidget);
+    expect(find.text('LUPIN'), findsOneWidget);
+    expect(find.text('PB FINTECH'), findsNothing);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete triggers'), findsOneWidget);
+    expect(
+      find.text('This will delete every trigger in Swing.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    expect(list.count, 4);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Number of Stocks: 2'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'lupin',
+    );
+    expect(find.text('LUPIN'), findsNothing);
+    expect(find.text('PB FINTECH'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(find.text('HDFC BANK'), findsOneWidget);
+    expect(find.text('ITC'), findsOneWidget);
+    expect(list.entries.map((entry) => entry.id), ['hdfc', 'itc']);
+
+    final calendar = tester
+        .element(find.byType(TriggerListScreen))
+        .read<TriggerCalendarController>();
+    expect(calendar.series.map((buy) => buy.id), [triggerBuyId('keep')]);
+  });
+
+  testWidgets('saving from a scrip switches to that scrip and All stays put', (
+    tester,
+  ) async {
+    final list = TriggerListController(
+      entries: [
+        _entry('pb', 'PB FINTECH', 'Policy Bazaar', scrip: 'Swing'),
+        _entry('hdfc', 'HDFC BANK', 'HDFC Bank Ltd', scrip: 'Value'),
+      ],
+    );
+    await _pumpList(tester, list);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Swing').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Insert\nTrigger'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(TriggerFormScreen),
+        matching: find.text('Swing'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('PB FINTECH'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await _typeScrip(tester, 'Growth');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Growth'), findsOneWidget);
+    expect(find.text('PB FINTECH'), findsOneWidget);
+    expect(find.text('HDFC BANK'), findsNothing);
+    expect(
+      list.entries.singleWhere((entry) => entry.id == 'pb').scrip,
+      'Growth',
+    );
+
+    await tester.tap(find.text('Growth'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PB FINTECH'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await _typeScrip(tester, 'value');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('PB FINTECH'), findsOneWidget);
+    expect(find.text('HDFC BANK'), findsOneWidget);
+    expect(
+      list.entries.singleWhere((entry) => entry.id == 'pb').scrip,
+      'Value',
+    );
+  });
 }
 
 TriggerEntry _entry(
@@ -769,11 +950,13 @@ TriggerEntry _entry(
   String symbol,
   String name, {
   num stopLoss = 675,
+  String scrip = '',
 }) {
   return TriggerEntry(
     id: id,
     symbol: symbol,
     name: name,
+    scrip: scrip,
     stopLoss: stopLoss,
     targetPrice: 1670,
     triggerPrice: 1470,
@@ -798,6 +981,16 @@ Future<void> _openLanding(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+Future<void> _typeScrip(WidgetTester tester, String name) async {
+  final field = find.byKey(const Key('trigger-scrip-field'));
+  await tester.ensureVisible(field);
+  await tester.tap(field);
+  await tester.pump();
+  await tester.enterText(field, name);
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pump();
+}
+
 String _field(WidgetTester tester, int index) {
   final fields = find.descendant(
     of: find.byType(TriggerFormScreen),
@@ -810,18 +1003,29 @@ Future<void> _pumpList(
   WidgetTester tester,
   TriggerListController list, {
   DateTime Function()? now,
+  List<BuySeries>? buys,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final theme = ThemeController(prefs)..load();
   final auth = AuthController(prefs, firebaseActive: false);
   await auth.restore();
+  final calendar = buys == null
+      ? null
+      : await openTriggerCalendar(
+          calendar: TriggerCalendarController(prefs, NotificationService()),
+          initial: buys,
+        );
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: theme),
         ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider<TriggerListController>.value(value: list),
+        if (calendar != null)
+          ChangeNotifierProvider<TriggerCalendarController>.value(
+            value: calendar,
+          ),
       ],
       child: MaterialApp(
         theme: buildLightTheme(),
@@ -859,17 +1063,19 @@ void _mockTriggerDrive(
   });
 }
 
-Future<void> _openListDrawer(WidgetTester tester) async {
-  tester
-      .state<ScaffoldState>(
-        find.descendant(
-          of: find.byType(TriggerListScreen),
-          matching: find.byType(Scaffold),
-        ),
-      )
-      .openDrawer();
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
+BuySeries _buy(String id) {
+  return BuySeries(
+    id: id,
+    stockName: 'Name',
+    symbol: 'SYM',
+    notes: 'Buy signal',
+    anchorDate: DateTime(2026, 11, 26),
+    frequency: RepeatFrequency.none,
+    interval: 1,
+    endType: RepeatEnd.forever,
+    fromTrigger: true,
+    createdAt: DateTime.utc(2026, 11, 26),
+  );
 }
 
 class _MemoryStore implements TriggerStore {

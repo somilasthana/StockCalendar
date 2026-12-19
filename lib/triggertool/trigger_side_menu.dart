@@ -6,31 +6,18 @@ import '../state/calendar_controller.dart';
 import '../state/theme_controller.dart';
 import 'trigger_transfer.dart';
 
-void showTriggerLater(BuildContext context) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(const SnackBar(content: Text('On the way.')));
-}
-
 TriggerSideMenu triggerMenu(
   BuildContext context, {
   required String email,
-  required VoidCallback onSeeTriggers,
   bool calendarViews = false,
-  required VoidCallback onShowCalendar,
-  required VoidCallback onReset,
-  required VoidCallback onDashboard,
+  bool showExport = false,
 }) {
   return TriggerSideMenu(
     email: email,
     calendarViews: calendarViews,
-    onSeeTriggers: onSeeTriggers,
+    showExport: showExport,
     onImport: () => importTriggers(context),
     onExport: () => exportTriggers(context),
-    onShowCalendar: onShowCalendar,
-    onReset: onReset,
-    onPersonal: () => showTriggerLater(context),
-    onDashboard: onDashboard,
   );
 }
 
@@ -38,25 +25,17 @@ class TriggerSideMenu extends StatelessWidget {
   const TriggerSideMenu({
     super.key,
     required this.email,
-    required this.onSeeTriggers,
     required this.onImport,
     required this.onExport,
-    required this.onShowCalendar,
-    required this.onReset,
-    required this.onPersonal,
-    required this.onDashboard,
     this.calendarViews = false,
+    this.showExport = false,
   });
 
   final String email;
-  final VoidCallback onSeeTriggers;
   final VoidCallback onImport;
   final VoidCallback onExport;
-  final VoidCallback onShowCalendar;
-  final VoidCallback onReset;
-  final VoidCallback onPersonal;
-  final VoidCallback onDashboard;
   final bool calendarViews;
+  final bool showExport;
 
   @override
   Widget build(BuildContext context) {
@@ -144,41 +123,17 @@ class TriggerSideMenu extends StatelessWidget {
                   ],
                   _action(
                     context,
-                    Icons.list_alt_outlined,
-                    'Add/See Triggers',
-                    onSeeTriggers,
-                  ),
-                  _action(
-                    context,
                     Icons.upload_file,
                     'Import Trigger',
                     onImport,
                   ),
-                  _action(context, Icons.download, 'Export Trigger', onExport),
-                  _action(
-                    context,
-                    Icons.calendar_month_outlined,
-                    'Show Calendar',
-                    onShowCalendar,
-                  ),
-                  _action(
-                    context,
-                    Icons.restart_alt,
-                    'Reset Calendar',
-                    onReset,
-                  ),
-                  _action(
-                    context,
-                    Icons.event_available_outlined,
-                    'Add to Personal Calendar',
-                    onPersonal,
-                  ),
-                  _action(
-                    context,
-                    Icons.insights_outlined,
-                    'Dashboard',
-                    onDashboard,
-                  ),
+                  if (showExport)
+                    _action(
+                      context,
+                      Icons.download,
+                      'Export Trigger',
+                      onExport,
+                    ),
                 ],
               ),
             ),

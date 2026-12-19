@@ -23,19 +23,14 @@ void main() {
     expect(saved, hasLength(1));
     expect(saved.single.symbol, 'ITC');
     expect(saved.single.fromTrigger, isTrue);
-    expect(
-      saved.single.notes,
-      'Stock buy signal beating trigger price Rs 400',
-    );
+    expect(saved.single.notes, 'Stock buy signal beating trigger price Rs 400');
     expect(saved.single.anchorDate, DateTime(2026, 11, 20));
 
     await repo.saveNew(_signal());
     expect(await reloaded.watch().first, hasLength(1));
 
     await repo.clearAll();
-    final file = File(
-      '${dir.path}${Platform.pathSeparator}trigger_buys.json',
-    );
+    final file = File('${dir.path}${Platform.pathSeparator}trigger_buys.json');
     expect(file.existsSync(), isFalse);
   });
 
@@ -80,27 +75,9 @@ void main() {
 
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
-    tester
-        .state<ScaffoldState>(
-          find.descendant(
-            of: find.byType(TriggerCalendarScreen),
-            matching: find.byType(Scaffold),
-          ),
-        )
-        .openDrawer();
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Reset Calendar'),
-      80,
-      scrollable: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.byType(Scrollable),
-      ),
+    final pending = resetTriggerCalendar(
+      tester.element(find.byType(TriggerCalendarScreen)),
     );
-    tester
-        .widget<ListTile>(find.widgetWithText(ListTile, 'Reset Calendar'))
-        .onTap!
-        .call();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes'));
     await tester.pumpAndSettle();
@@ -109,6 +86,7 @@ void main() {
     expect(calendar.series, isEmpty);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    await pending;
   });
 }
 

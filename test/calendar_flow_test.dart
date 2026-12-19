@@ -162,7 +162,9 @@ void main() {
 
     tester
         .state<NavigatorState>(find.byType(Navigator).first)
-        .popUntil((route) => route.settings.name == '/calendar' || route.isFirst);
+        .popUntil(
+          (route) => route.settings.name == '/calendar' || route.isFirst,
+        );
     await tester.pumpAndSettle();
     final calendar = Provider.of<CalendarController>(
       tester.element(find.text('Portfolio Choice')),
@@ -256,9 +258,7 @@ void main() {
         of: landing,
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is Icon &&
-              widget.icon == Icons.bolt &&
-              widget.size == 28,
+              widget is Icon && widget.icon == Icons.bolt && widget.size == 28,
         ),
       ),
       findsNothing,
@@ -478,18 +478,19 @@ void main() {
       findsOneWidget,
     );
     expect(inScreen(TriggerLandingScreen, 'Expert Pick'), findsOneWidget);
-    expect(inScreen(TriggerLandingScreen, 'Add/See Triggers'), findsOneWidget);
+    expect(inScreen(TriggerLandingScreen, 'Import Trigger'), findsOneWidget);
+    expect(inScreen(TriggerLandingScreen, 'Add/See Triggers'), findsNothing);
     final portfolio = tester.getCenter(
       inScreen(TriggerLandingScreen, 'Personal Portfolio'),
     );
     final expertPick = tester.getCenter(
       inScreen(TriggerLandingScreen, 'Expert Pick'),
     );
-    final triggers = tester.getCenter(
-      inScreen(TriggerLandingScreen, 'Add/See Triggers'),
+    final importTrigger = tester.getCenter(
+      inScreen(TriggerLandingScreen, 'Import Trigger'),
     );
     expect(portfolio.dy, lessThan(expertPick.dy));
-    expect(expertPick.dy, lessThan(triggers.dy));
+    expect(expertPick.dy, lessThan(importTrigger.dy));
 
     tester
         .widget<ListTile>(inScreen(TriggerLandingScreen, 'Expert Pick'))

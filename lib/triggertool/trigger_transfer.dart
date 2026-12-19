@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../logic/dates.dart';
 import 'trigger_entry.dart';
 import 'trigger_list_controller.dart';
+import 'trigger_scrip.dart';
 
 /// Trigger files use their own Drive channel so this flow can change without
 /// touching the personal calendar or Expert Scrip pickers.
@@ -85,6 +86,7 @@ TriggerFileRead readTriggerFile(String text) {
   }
 
   final seen = <String>{};
+  final spellings = <String, String>{};
   final entries = <TriggerEntry>[];
   for (var index = 0; index < rawList.length; index++) {
     final row = index + 1;
@@ -92,7 +94,12 @@ TriggerFileRead readTriggerFile(String text) {
     if (raw is! Map) {
       return TriggerFileRead.fail('Trigger $row could not be read.');
     }
-    final parsed = _readEntry(Map<String, dynamic>.from(raw), row, seen);
+    final parsed = _readEntry(
+      Map<String, dynamic>.from(raw),
+      row,
+      seen,
+      spellings,
+    );
     final error = parsed.error;
     if (error != null) return TriggerFileRead.fail(error);
     entries.add(parsed.entry!);
@@ -160,7 +167,12 @@ class _ParsedEntry {
   final String? error;
 }
 
-_ParsedEntry _readEntry(Map<String, dynamic> raw, int row, Set<String> seen) {
+_ParsedEntry _readEntry(
+  Map<String, dynamic> raw,
+  int row,
+  Set<String> seen,
+  Map<String, String> spellings,
+) {
   final symbol = raw['symbol'];
   if (symbol is! String || symbol.trim().isEmpty) {
     return _ParsedEntry.fail('Trigger $row needs a stock symbol.');
@@ -192,6 +204,7 @@ _ParsedEntry _readEntry(Map<String, dynamic> raw, int row, Set<String> seen) {
       id: id,
       symbol: symbol.trim(),
       name: name.trim(),
+      scrip: storedTriggerScrip(raw['scrip'], spellings),
       stopLoss: stopLoss,
       targetPrice: targetPrice,
       triggerPrice: triggerPrice,

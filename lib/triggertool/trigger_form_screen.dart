@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'trigger_date_picker.dart';
 import 'trigger_entry.dart';
 import 'trigger_list_controller.dart';
+import 'trigger_scrip.dart';
 
 const addTriggerTitle = 'Add New Trigger';
 const editTriggerTitle = 'Edit Trigger';
@@ -43,11 +44,15 @@ class TriggerFormScreen extends StatefulWidget {
     super.key,
     required this.list,
     this.existing,
+    this.initialScrip,
     this.now,
   });
 
   final TriggerListController list;
   final TriggerEntry? existing;
+
+  /// Trigger Scrip to start from when the list is filtered to one label.
+  final String? initialScrip;
 
   /// Clock for the trigger-date calendar. Tests pin this.
   final DateTime Function()? now;
@@ -59,6 +64,7 @@ class TriggerFormScreen extends StatefulWidget {
 }
 
 class _TriggerFormScreenState extends State<TriggerFormScreen> {
+  late final TextEditingController _scrip;
   late final TextEditingController _symbol;
   late final TextEditingController _name;
   late final TextEditingController _stopLoss;
@@ -72,6 +78,9 @@ class _TriggerFormScreenState extends State<TriggerFormScreen> {
   void initState() {
     super.initState();
     final existing = widget.existing;
+    _scrip = TextEditingController(
+      text: existing?.scrip ?? widget.initialScrip ?? '',
+    );
     _symbol = TextEditingController(text: existing?.symbol ?? '');
     _name = TextEditingController(text: existing?.name ?? '');
     _stopLoss = TextEditingController(
@@ -88,6 +97,7 @@ class _TriggerFormScreenState extends State<TriggerFormScreen> {
 
   @override
   void dispose() {
+    _scrip.dispose();
     _symbol.dispose();
     _name.dispose();
     _stopLoss.dispose();
@@ -110,6 +120,14 @@ class _TriggerFormScreenState extends State<TriggerFormScreen> {
   }
 
   Future<void> _submit() async {
+    final scripError = validateTriggerScrip(
+      _scrip.text,
+      requiredField: !widget.editing,
+    );
+    if (scripError != null) {
+      setState(() => _error = scripError);
+      return;
+    }
     final error = validateTriggerForm(
       symbol: _symbol.text,
       name: _name.text,
@@ -127,10 +145,17 @@ class _TriggerFormScreenState extends State<TriggerFormScreen> {
       _error = null;
     });
     final existing = widget.existing;
+    final scripText = _scrip.text.trim();
     final entry = TriggerEntry(
       id: existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
       symbol: _symbol.text.trim(),
       name: _name.text.trim(),
+      scrip: scripText.isEmpty
+          ? ''
+          : canonicalTriggerScrip(
+              triggerScripChoices(widget.list.entries),
+              scripText,
+            ),
       stopLoss: parseTriggerPrice(_stopLoss.text)!,
       targetPrice: parseTriggerPrice(_target.text)!,
       triggerPrice: parseTriggerPrice(_triggerPrice.text)!,
@@ -210,6 +235,11 @@ class _TriggerFormScreenState extends State<TriggerFormScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    _TriggerScripField(
+                      controller: _scrip,
+                      choices: triggerScripChoices(widget.list.entries),
+                    ),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: _symbol,
                       textCapitalization: TextCapitalization.characters,
@@ -331,6 +361,125 @@ class _TriggerFormScreenState extends State<TriggerFormScreen> {
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(labelText: label),
+    );
+  }
+}
+
+/// Types a new Trigger Scrip or picks one that is already saved.
+class _TriggerScripField extends StatefulWidget {
+  const _TriggerScripField({required this.controller, required this.choices});
+
+  final TextEditingController controller;
+  final List<String> choices;
+
+  @override
+  State<_TriggerScripField> createState() => _TriggerScripFieldState();
+}
+
+class _TriggerScripFieldState extends State<_TriggerScripField> {
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onText);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onText);
+    super.dispose();
+  }
+
+  void _onText() {
+    if (mounted) setState(() {});
+  }
+
+  void _choose(String name) {
+    widget.controller.value = TextEditingValue(
+      text: name,
+      selection: TextSelection.collapsed(offset: name.length),
+    );
+    setState(() => _open = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final filtered = filterTriggerScrips(
+      widget.choices,
+      widget.controller.text,
+    );
+    if (!_open) {
+      final text = widget.controller.text;
+      return InkWell(
+        key: const Key('trigger-scrip-field'),
+        onTap: () => setState(() => _open = true),
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Trigger Scrip',
+            suffixIcon: Icon(Icons.arrow_drop_down),
+          ),
+          child: SizedBox(
+            height: 24,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: text.isEmpty
+                      ? scheme.onSurfaceVariant
+                      : scheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('trigger-scrip-field'),
+          controller: widget.controller,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            labelText: 'Trigger Scrip',
+            suffixIcon: Icon(Icons.search),
+          ),
+          onSubmitted: (_) => setState(() => _open = false),
+        ),
+        if (filtered.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 180),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: filtered.length,
+              itemBuilder: (context, index) {
+                final name = filtered[index];
+                return InkWell(
+                  onTap: () => _choose(name),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
     );
   }
 }

@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../state/auth_controller.dart';
 import '../theme/calendar_theme.dart';
-import 'trigger_calendar_screen.dart';
 import 'trigger_list_screen.dart';
 import 'trigger_side_menu.dart';
 
@@ -31,14 +30,7 @@ class TriggerLandingScreen extends StatelessWidget {
         ),
         child: Scaffold(
           backgroundColor: _mint,
-          drawer: triggerMenu(
-            context,
-            email: auth.email ?? '',
-            onSeeTriggers: () => openTriggerList(context),
-            onShowCalendar: () => presentTriggerCalendar(context),
-            onReset: () => resetTriggerCalendar(context),
-            onDashboard: () => openTriggerDashboard(context),
-          ),
+          drawer: triggerMenu(context, email: auth.email ?? ''),
           body: const Stack(
             children: [
               Positioned.fill(child: CustomPaint(painter: _LandingPainter())),

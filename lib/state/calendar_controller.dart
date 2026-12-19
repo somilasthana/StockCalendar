@@ -548,6 +548,20 @@ class CalendarController extends ChangeNotifier {
     return null;
   }
 
+  /// Drops the buy series for these ids. Used when a Trigger Scrip is deleted.
+  Future<void> removeSeriesByIds(Iterable<String> ids) async {
+    final drop = ids.toSet();
+    if (drop.isEmpty) return;
+    final repo = _repo;
+    if (repo == null || _portfoliosActive) return;
+    final kept = [
+      for (final item in series)
+        if (!drop.contains(item.id)) item,
+    ];
+    if (kept.length == series.length) return;
+    await repo.replaceAll(kept);
+  }
+
   Future<void> deleteBuy(BuySeries series, DateTime day) async {
     final change = deleteFromDate(series, day);
     if (_portfoliosActive) {
