@@ -148,6 +148,7 @@ void main() {
 
     expect(find.text('Expert Pick Calendar'), findsOneWidget);
     expect(find.text('Auto Trigger Tool'), findsOneWidget);
+    expect(find.text('Corporate Action'), findsOneWidget);
     await tester.ensureVisible(find.text('Expert Pick Calendar'));
     await tester.tap(find.text('Expert Pick Calendar'));
     await _until(tester, find.text('Portfolio Exploration'));
@@ -235,6 +236,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.widgetWithText(ListTile, 'Expert Pick'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Corporate Action'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Refresh Scrip'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Show Calendar'), findsNothing);
     expect(find.text('Add to Personal Calendar'), findsNothing);
@@ -1086,10 +1088,7 @@ void main() {
   });
 }
 
-Future<void> _pumpOpinion(
-  WidgetTester tester, {
-  AuthController? auth,
-}) async {
+Future<void> _pumpOpinion(WidgetTester tester, {AuthController? auth}) async {
   const scrip = ExpertScrip(
     title: 'Roadmap',
     authorName: 'Ada',

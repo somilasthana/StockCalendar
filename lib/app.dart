@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'corporateaction/corporate_landing_screen.dart';
 import 'expertpick/expert_calendar_scope.dart';
 import 'screens/login_screen.dart';
 import 'screens/personal_landing_screen.dart';
@@ -129,6 +130,7 @@ class _TriggerHostState extends State<_TriggerHost> {
               routes: {
                 '/personal': (_) => const PersonalLandingScreen(),
                 '/trigger-tool': (_) => const TriggerLandingScreen(),
+                '/corporate-action': (_) => const CorporateLandingScreen(),
                 '/expert-calendar': (context) => ExpertCalendarScope(
                   personal: context.read<CalendarController>(),
                   landingOnly: true,

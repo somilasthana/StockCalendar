@@ -65,6 +65,12 @@ class ExpertSideMenu extends StatelessWidget {
               '/personal',
             ),
             _link(context, Icons.bolt, 'Auto Trigger', '/trigger-tool'),
+            _link(
+              context,
+              Icons.business_center,
+              'Corporate Action',
+              '/corporate-action',
+            ),
             if (calendarViews) ...[
               _item(
                 context,

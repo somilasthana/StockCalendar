@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../corporateaction/corporate_landing_screen.dart';
 import '../expertpick/expert_calendar_scope.dart';
 import '../state/auth_controller.dart';
 import '../state/calendar_controller.dart';
@@ -62,6 +63,14 @@ class HomeScreen extends StatelessWidget {
             MaterialPageRoute<void>(
               settings: const RouteSettings(name: '/trigger-tool'),
               builder: (_) => const TriggerLandingScreen(),
+            ),
+          );
+        },
+        onOpenCorporate: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              settings: const RouteSettings(name: '/corporate-action'),
+              builder: (_) => const CorporateLandingScreen(),
             ),
           );
         },
@@ -176,11 +185,13 @@ class _ToolsPage extends StatelessWidget {
     required this.onOpenCalendar,
     required this.onOpenExpert,
     required this.onOpenTrigger,
+    required this.onOpenCorporate,
   });
 
   final VoidCallback onOpenCalendar;
   final VoidCallback onOpenExpert;
   final VoidCallback onOpenTrigger;
+  final VoidCallback onOpenCorporate;
 
   @override
   Widget build(BuildContext context) {
@@ -236,6 +247,12 @@ class _ToolsPage extends StatelessWidget {
             title: 'Auto Trigger Tool',
             detail: 'Set a future buy price and add the stock when that trigger is hit.',
             onTap: onOpenTrigger,
+          ),
+          _ToolCard(
+            icon: Icons.business_center,
+            title: 'Corporate Action',
+            detail: "The corporate events at investors' fingertips.",
+            onTap: onOpenCorporate,
           ),
         ],
       ),

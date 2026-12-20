@@ -267,6 +267,7 @@ void main() {
     expect(theme.mode, ThemeMode.dark);
     expect(find.text('Personal Portfolio'), findsOneWidget);
     expect(find.text('Expert Pick'), findsOneWidget);
+    expect(find.text('Corporate Action'), findsOneWidget);
     expect(find.text('Import Trigger'), findsOneWidget);
     expect(find.text('Export Trigger'), findsNothing);
     expect(find.text('Add/See Triggers'), findsNothing);
@@ -312,6 +313,7 @@ void main() {
     expect(find.text('Dark theme'), findsOneWidget);
     expect(find.text('Personal Portfolio'), findsOneWidget);
     expect(find.text('Expert Pick'), findsOneWidget);
+    expect(find.text('Corporate Action'), findsOneWidget);
     expect(find.text('Import Trigger'), findsOneWidget);
     expect(find.text('Export Trigger'), findsNothing);
     expect(find.text('Stock Calendar AI'), findsWidgets);

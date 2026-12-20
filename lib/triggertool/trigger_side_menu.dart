@@ -86,6 +86,12 @@ class TriggerSideMenu extends StatelessWidget {
                     'Expert Pick',
                     '/expert-calendar',
                   ),
+                  _link(
+                    context,
+                    Icons.business_center,
+                    'Corporate Action',
+                    '/corporate-action',
+                  ),
                   if (calendar != null) ...[
                     _view(
                       context,

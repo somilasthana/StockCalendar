@@ -307,6 +307,7 @@ void main() {
 
     expect(find.widgetWithText(ListTile, 'Expert Pick'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Auto Trigger'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Corporate Action'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Portfolio View'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'New Portfolio'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Import'), findsNothing);
@@ -325,11 +326,15 @@ void main() {
     final trigger = tester.getCenter(
       find.widgetWithText(ListTile, 'Auto Trigger'),
     );
+    final corporate = tester.getCenter(
+      find.widgetWithText(ListTile, 'Corporate Action'),
+    );
     final portfolio = tester.getCenter(
       find.widgetWithText(ListTile, 'Portfolio View'),
     );
     expect(expert.dy, lessThan(trigger.dy));
-    expect(trigger.dy, lessThan(portfolio.dy));
+    expect(trigger.dy, lessThan(corporate.dy));
+    expect(corporate.dy, lessThan(portfolio.dy));
 
     await tester.tap(find.widgetWithText(ListTile, 'Expert Pick'));
     await tester.pump();
@@ -416,6 +421,7 @@ void main() {
 
     expect(inScreen(ExpertLandingScreen, 'Personal Portfolio'), findsOneWidget);
     expect(inScreen(ExpertLandingScreen, 'Auto Trigger'), findsOneWidget);
+    expect(inScreen(ExpertLandingScreen, 'Corporate Action'), findsOneWidget);
     expect(inScreen(ExpertLandingScreen, 'Refresh Scrip'), findsOneWidget);
     expect(inScreen(ExpertLandingScreen, 'Expert Pick'), findsNothing);
     expect(inScreen(ExpertLandingScreen, 'Show Calendar'), findsNothing);
@@ -430,6 +436,9 @@ void main() {
     final trigger = tester.getCenter(
       inScreen(ExpertLandingScreen, 'Auto Trigger'),
     );
+    final corporate = tester.getCenter(
+      inScreen(ExpertLandingScreen, 'Corporate Action'),
+    );
     final refresh = tester.getCenter(
       inScreen(ExpertLandingScreen, 'Refresh Scrip'),
     );
@@ -438,7 +447,8 @@ void main() {
     );
     expect(dark.dy, lessThan(personal.dy));
     expect(personal.dy, lessThan(trigger.dy));
-    expect(trigger.dy, lessThan(refresh.dy));
+    expect(trigger.dy, lessThan(corporate.dy));
+    expect(corporate.dy, lessThan(refresh.dy));
 
     tester
         .widget<ListTile>(inScreen(ExpertLandingScreen, 'Personal Portfolio'))
@@ -478,6 +488,7 @@ void main() {
       findsOneWidget,
     );
     expect(inScreen(TriggerLandingScreen, 'Expert Pick'), findsOneWidget);
+    expect(inScreen(TriggerLandingScreen, 'Corporate Action'), findsOneWidget);
     expect(inScreen(TriggerLandingScreen, 'Import Trigger'), findsOneWidget);
     expect(inScreen(TriggerLandingScreen, 'Add/See Triggers'), findsNothing);
     final portfolio = tester.getCenter(
@@ -486,11 +497,15 @@ void main() {
     final expertPick = tester.getCenter(
       inScreen(TriggerLandingScreen, 'Expert Pick'),
     );
+    final triggerCorporate = tester.getCenter(
+      inScreen(TriggerLandingScreen, 'Corporate Action'),
+    );
     final importTrigger = tester.getCenter(
       inScreen(TriggerLandingScreen, 'Import Trigger'),
     );
     expect(portfolio.dy, lessThan(expertPick.dy));
-    expect(expertPick.dy, lessThan(importTrigger.dy));
+    expect(expertPick.dy, lessThan(triggerCorporate.dy));
+    expect(triggerCorporate.dy, lessThan(importTrigger.dy));
 
     tester
         .widget<ListTile>(inScreen(TriggerLandingScreen, 'Expert Pick'))

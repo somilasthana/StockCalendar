@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../corporateaction/corporate_landing_screen.dart';
 import '../expertpick/expert_calendar_scope.dart';
 import '../screens/account_screen.dart';
 import '../state/calendar_controller.dart';
@@ -73,6 +74,12 @@ class SideMenu extends StatelessWidget {
               'Auto Trigger',
               () => _openTrigger(context),
             ),
+            _action(
+              context,
+              Icons.business_center,
+              'Corporate Action',
+              () => _openCorporate(context),
+            ),
             _item(
               context,
               calendar,
@@ -143,10 +150,8 @@ class SideMenu extends StatelessWidget {
     navigator.push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: '/expert-calendar'),
-        builder: (_) => ExpertCalendarScope(
-          personal: personal,
-          landingOnly: true,
-        ),
+        builder: (_) =>
+            ExpertCalendarScope(personal: personal, landingOnly: true),
       ),
     );
   }
@@ -158,6 +163,17 @@ class SideMenu extends StatelessWidget {
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: '/trigger-tool'),
         builder: (_) => const TriggerLandingScreen(),
+      ),
+    );
+  }
+
+  void _openCorporate(BuildContext context) {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/corporate-action'),
+        builder: (_) => const CorporateLandingScreen(),
       ),
     );
   }
